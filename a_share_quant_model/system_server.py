@@ -1234,7 +1234,9 @@ class RefreshRuntime:
             "focus_stock_playbook": _records_from_csv(
                 self.output_dir / "focus_stock_playbook.csv",
                 columns=[
+                    "generated_at",
                     "as_of",
+                    "symbol",
                     "stock_name",
                     "final_decision",
                     "prob_up",
@@ -1581,9 +1583,12 @@ class RefreshRuntime:
             "daily_decision_snapshot": _records_from_csv(
                 self.output_dir / "daily_decision_snapshot.csv",
                 columns=[
+                    "generated_at",
+                    "as_of",
                     "section",
                     "priority",
                     "item",
+                    "symbol",
                     "stance",
                     "action",
                     "priority_score",
@@ -2421,7 +2426,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
           label: "重点观察数据",
           value: watchDate || watchFocus.sourceDate || watchPredictions.sourceDate || "-",
           note: focusStale
-            ? `数据日期晚于模型输出日前：${{focusModelDate || "-"}}`
+            ? `数据日期早于模型/参考日期：${{focusModelDate || "-"}}`
             : focusModelDate
               ? `焦点日期与模型日期一致（${{focusModelDate}}）`
               : "未读取到模型日期",
@@ -2875,6 +2880,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
           {{ key: "section", label: "鏉垮潡" }},
            {{ key: "priority", label: "浼樺厛绾? }},
           {{ key: "item", label: "瀵硅薄" }},
+          {{ key: "symbol", label: "代码" }},
           {{ key: "stance", label: "鍒ゆ柇" }},
           {{ key: "action", label: "寤鸿鍔ㄤ綔" }},
           {{ key: "priority_score", label: "鍒嗘暟" }},
@@ -3730,7 +3736,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
     .bar { min-height: 46px; display: flex; align-items: center; gap: 18px; }
     .bar a { color: #333; text-decoration: none; font-size: 14px; }
     .wrap { display: grid; gap: 14px; padding: 14px 0 24px; }
-    .card { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 14px; overflow: hidden; }
+    .card { background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 14px; overflow: hidden; }
     .hero { display: grid; grid-template-columns: 1fr 360px; gap: 14px; align-items: start; }
     h1, h2, h3 { margin: 0 0 10px; }
     h1 { font-size: 28px; }
@@ -3918,7 +3924,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         : `当前重点观察日期是 ${visibleDate}，不是今天 ${todayChina}。`;
       document.getElementById("watchlist-date-pair").textContent = `${visibleDate} / ${modelDate}`;
       document.getElementById("watchlist-freshness-summary").className = isToday && !lagsModel ? "ok" : "warn";
-      document.getElementById("watchlist-freshness-summary").textContent = lagsModel ? `${message} 且落后模型日期。` : message;
+      document.getElementById("watchlist-freshness-summary").textContent = lagsModel ? `${message} 数据日期早于模型/参考日期：${modelDate}。` : message;
       document.getElementById("watchlist-note").textContent = `实时观察日期：${visibleDate}；日线模型文件更新时间：${fileUpdated}`;
     }
 

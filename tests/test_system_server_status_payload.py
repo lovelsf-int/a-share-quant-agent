@@ -95,12 +95,73 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertEqual(payload["watchlist_move_attribution"][0]["date"], "2026-07-07")
             self.assertEqual(payload["watchlist_move_attribution"][0]["generated_at"], "2026-07-07 18:02:50")
 
+    def test_status_payload_preserves_daily_decision_snapshot_symbol(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-07 18:02:50",
+                        "as_of": "2026-07-07",
+                        "section": "watchlist",
+                        "priority": "P1",
+                        "item": "HGT",
+                        "symbol": "000988",
+                        "stance": "cautious",
+                        "action": "wait",
+                        "priority_score": 49.32,
+                        "prob_up": 0.62,
+                        "confidence": "usable",
+                        "evidence": "rank feedback",
+                        "risk_note": "high volatility",
+                    }
+                ]
+            ).to_csv(output / "daily_decision_snapshot.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+
+            self.assertEqual(payload["daily_decision_snapshot"][0]["generated_at"], "2026-07-07 18:02:50")
+            self.assertEqual(payload["daily_decision_snapshot"][0]["as_of"], "2026-07-07")
+            self.assertEqual(payload["daily_decision_snapshot"][0]["symbol"], "000988")
+            self.assertEqual(payload["daily_decision_snapshot"][0]["item"], "HGT")
+
+    def test_status_payload_preserves_focus_stock_playbook_identity_and_dates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-07 18:02:50",
+                        "as_of": "2026-07-07",
+                        "symbol": "000988",
+                        "stock_name": "HGT",
+                        "final_decision": "cautious",
+                        "prob_up": 0.62,
+                        "position_cap": 0.02,
+                        "confidence_grade": "usable",
+                        "entry_condition": "reclaim",
+                        "invalidation_condition": "break defense",
+                        "risk_controls": "small size",
+                        "top_positive_factors": "edge",
+                        "top_negative_factors": "crowding",
+                    }
+                ]
+            ).to_csv(output / "focus_stock_playbook.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+
+            self.assertEqual(payload["focus_stock_playbook"][0]["generated_at"], "2026-07-07 18:02:50")
+            self.assertEqual(payload["focus_stock_playbook"][0]["as_of"], "2026-07-07")
+            self.assertEqual(payload["focus_stock_playbook"][0]["symbol"], "000988")
+            self.assertEqual(payload["focus_stock_playbook"][0]["stock_name"], "HGT")
+
     def test_homepage_has_watchlist_freshness_summary_mount(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             html = _render_app_html(RefreshRuntime(output_dir=Path(tmp)).status_payload(), host="127.0.0.1", port=8787)
 
             self.assertIn('id="watchlist-freshness-summary"', html)
             self.assertIn("watchlist_stock_predictions_latest.csv", html)
+            self.assertIn("数据日期早于模型/参考日期", html)
             self.assertIn("执行建议学习", html)
             self.assertIn("模块可用性", html)
 

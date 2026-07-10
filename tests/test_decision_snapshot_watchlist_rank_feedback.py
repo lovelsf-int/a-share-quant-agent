@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from a_share_quant_model.decision_snapshot import build_daily_decision_snapshot
+from a_share_quant_model.system_server import RefreshRuntime
 
 
 def _write_csv(path: Path, rows: list[dict[str, object]]) -> Path:
@@ -86,10 +87,16 @@ class DecisionSnapshotWatchlistRankFeedbackTests(unittest.TestCase):
             )
 
             row = artifacts.frame.loc[artifacts.frame["item"] == "HGT"].iloc[0]
+            self.assertEqual(row["symbol"], "000988")
             self.assertIn("wait_for_reclaim", row["action"])
             self.assertIn("执行反馈", row["evidence"])
             self.assertIn("risk_control_validated", row["evidence"])
             self.assertAlmostEqual(float(row["priority_score"]), 49.32)
+
+            payload = RefreshRuntime(output_dir=base).status_payload()
+            payload_row = next(item for item in payload["daily_decision_snapshot"] if item.get("item") == "HGT")
+            self.assertEqual(payload_row["symbol"], "000988")
+            self.assertEqual(payload_row["as_of"], "2026-07-07")
 
 
 if __name__ == "__main__":

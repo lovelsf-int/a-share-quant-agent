@@ -366,6 +366,13 @@ def build_dashboard(
     cautious_count = int((latest["signal"] == 0).sum())
     industry_bullish_count = int((industry_model["signal"] == 1).sum()) if industry_model is not None and not industry_model.empty else 0
     industry_avg_prob = float(industry_model["prob_up"].mean() * 100.0) if industry_model is not None and not industry_model.empty else 0.0
+    watchlist_count = int(len(watchlist)) if watchlist is not None else 0
+    watchlist_as_of = str(watchlist["date"].max()) if watchlist is not None and not watchlist.empty and "date" in watchlist.columns else "-"
+    watchlist_avg_prob = (
+        float(watchlist["prob_up"].mean() * 100.0)
+        if watchlist is not None and not watchlist.empty and "prob_up" in watchlist.columns
+        else 0.0
+    )
     docs_html = _documentation_cards(output.parent)
 
     report_html = ""
@@ -936,16 +943,17 @@ def build_dashboard(
   </header>
   <main>
     <div class="stats">
+      <div class="stat"><div class="label">重点股票数</div><div class="value">{watchlist_count}</div></div>
+      <div class="stat"><div class="label">重点股票日期</div><div class="value">{html.escape(watchlist_as_of)}</div></div>
+      <div class="stat"><div class="label">重点股平均上涨概率</div><div class="value">{watchlist_avg_prob:.2f}%</div></div>
       <div class="stat"><div class="label">宽基平均上涨概率</div><div class="value">{avg_prob:.2f}%</div></div>
       <div class="stat"><div class="label">宽基谨慎信号</div><div class="value">{cautious_count}/4</div></div>
       <div class="stat"><div class="label">行业平均上涨概率</div><div class="value">{industry_avg_prob:.2f}%</div></div>
-      <div class="stat"><div class="label">行业偏多数量</div><div class="value">{industry_bullish_count}</div></div>
-      <div class="stat"><div class="label">行业候选数</div><div class="value">{len(industry)}</div></div>
-      <div class="stat"><div class="label">概念候选数</div><div class="value">{len(concept)}</div></div>
     </div>
-    {session_signal_gate_html}
     {watchlist_html}
     {watchlist_profit_rank_html}
+    {focus_playbook_html}
+    {session_signal_gate_html}
     {watchlist_sector_confirmation_html}
     {watchlist_reversal_setup_html}
     {watchlist_tomorrow_feedback_gate_html}
@@ -979,7 +987,6 @@ def build_dashboard(
     {feature_importance_html}
     {signal_explanations_html}
     {industry_model_html}
-    {focus_playbook_html}
     {market_context_html}
     {overnight_market_signal_html}
     {overnight_signal_scorecard_html}
