@@ -162,6 +162,7 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertIn('id="watchlist-freshness-summary"', html)
             self.assertIn("watchlist_stock_predictions_latest.csv", html)
             self.assertIn("数据日期早于模型/参考日期", html)
+            self.assertIn("重点依赖滞后", html)
             self.assertIn("执行建议学习", html)
             self.assertIn("模块可用性", html)
 
@@ -297,6 +298,103 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertEqual(ledger["freshness_level"], "current")
             self.assertEqual(ledger["stale_count"], 0)
             self.assertEqual(ledger["max_lag_days"], 0.0)
+
+    def test_watchlist_dependency_freshness_gate_flags_stale_industry_and_context(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "date": "2026-07-10",
+                        "symbol": "000988",
+                        "stock_name": "HGT",
+                        "close": 153.59,
+                    }
+                ]
+            ).to_csv(output / "watchlist_stock_focus.csv", index=False, encoding="utf-8-sig")
+            pd.DataFrame(
+                [
+                    {
+                        "artifact_name": "watchlist_stock_focus.csv",
+                        "module_key": "watchlist",
+                        "freshness_scope": "daily",
+                        "entity_name": "HGT",
+                        "symbol": "000988",
+                        "source_date": "2026-07-10",
+                        "reference_date": "2026-07-10",
+                        "lag_days": 0,
+                        "observed_reference_date": "2026-07-10",
+                        "observed_lag_days": 0,
+                        "observed_freshness_level": "current",
+                        "freshness_level": "current",
+                        "blocks_prediction": False,
+                        "issue": "",
+                        "recommended_action": "no action needed",
+                    },
+                    {
+                        "artifact_name": "industry_predictions_latest.csv",
+                        "module_key": "industry",
+                        "freshness_scope": "daily",
+                        "entity_name": "semiconductor",
+                        "symbol": "",
+                        "source_date": "2026-07-09",
+                        "reference_date": "2026-07-10",
+                        "lag_days": 1,
+                        "observed_reference_date": "2026-07-10",
+                        "observed_lag_days": 1,
+                        "observed_freshness_level": "lags_observed_1d",
+                        "freshness_level": "stale_1d",
+                        "blocks_prediction": True,
+                        "issue": "industry source lags watchlist",
+                        "recommended_action": "block upgrades",
+                    },
+                    {
+                        "artifact_name": "international_context_latest.csv",
+                        "module_key": "international_context",
+                        "freshness_scope": "context",
+                        "entity_name": "SOX",
+                        "symbol": "",
+                        "source_date": "2026-07-09",
+                        "reference_date": "2026-07-10",
+                        "lag_days": 1,
+                        "observed_reference_date": "2026-07-10",
+                        "observed_lag_days": 1,
+                        "observed_freshness_level": "lags_observed_1d",
+                        "freshness_level": "stale_1d",
+                        "blocks_prediction": False,
+                        "issue": "context source lags watchlist",
+                        "recommended_action": "show warning",
+                    },
+                    {
+                        "artifact_name": "overnight_us_market_signal.csv",
+                        "module_key": "overnight_us_market",
+                        "freshness_scope": "context",
+                        "entity_name": "US",
+                        "symbol": "",
+                        "source_date": "2026-07-10",
+                        "reference_date": "2026-07-10",
+                        "lag_days": 0,
+                        "observed_reference_date": "2026-07-10",
+                        "observed_lag_days": 0,
+                        "observed_freshness_level": "current",
+                        "freshness_level": "current",
+                        "blocks_prediction": False,
+                        "issue": "",
+                        "recommended_action": "no action needed",
+                    },
+                ]
+            ).to_csv(output / "data_freshness_audit.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+            gate = payload["watchlist_dependency_freshness_gate"]
+
+            self.assertEqual(gate["status"], "blocked")
+            self.assertEqual(gate["watchlist_date"], "2026-07-10")
+            self.assertEqual(gate["stale_dependency_count"], 2)
+            self.assertEqual(gate["blocking_dependency_count"], 1)
+            self.assertIn("industry_predictions_latest.csv 2026-07-09 < 2026-07-10", gate["evidence"])
+            self.assertIn("international_context_latest.csv 2026-07-09 < 2026-07-10", gate["evidence"])
+            self.assertIn("block upgrades", gate["action"])
 
     def test_status_payload_keeps_execution_learning_self_review_visible(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

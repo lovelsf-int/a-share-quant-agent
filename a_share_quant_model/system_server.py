@@ -112,6 +112,12 @@ WATCHLIST_FRESHNESS_DATE_COLUMNS = {
 
 LATEST_DATE_ONLY_FRESHNESS_ARTIFACTS = {"watchlist_execution_ledger.csv", "watchlist_live_gate_ledger.csv"}
 
+WATCHLIST_DEPENDENCY_FRESHNESS_ARTIFACTS = {
+    "industry_predictions_latest.csv": "industry",
+    "international_context_latest.csv": "international_context",
+    "overnight_us_market_signal.csv": "overnight_us_market",
+}
+
 
 def _date_text(value: object) -> str:
     if value is None or pd.isna(value):
@@ -203,6 +209,68 @@ def _build_watchlist_freshness_summary(output_dir: Path) -> list[dict[str, objec
             }
         )
     return rows
+
+
+def _build_watchlist_dependency_freshness_gate(output_dir: Path) -> dict[str, object]:
+    summary_rows = _build_watchlist_freshness_summary(output_dir)
+    summaries = {str(row.get("artifact_name", "")): row for row in summary_rows}
+    watchlist = summaries.get("watchlist_stock_focus.csv", {})
+    watchlist_date = _date_text(watchlist.get("source_date") or watchlist.get("artifact_latest_date"))
+    dependencies: list[dict[str, object]] = []
+
+    for artifact_name, dependency_name in WATCHLIST_DEPENDENCY_FRESHNESS_ARTIFACTS.items():
+        row = summaries.get(artifact_name, {})
+        source_date = _date_text(row.get("source_date") or row.get("artifact_latest_date"))
+        reference_date = _date_text(row.get("reference_date")) or watchlist_date or _date_text(row.get("observed_reference_date"))
+        freshness_level = str(row.get("freshness_level", ""))
+        observed_level = str(row.get("observed_freshness_level", ""))
+        stale_count = int(row.get("stale_count") or 0)
+        blocks_count = int(row.get("blocks_count") or 0)
+        date_lags_reference = bool(source_date and reference_date and source_date < reference_date)
+        is_stale = (
+            stale_count > 0
+            or freshness_level not in {"", "current"}
+            or observed_level not in {"", "current"}
+            or date_lags_reference
+        )
+        if not is_stale:
+            continue
+        dependencies.append(
+            {
+                "artifact_name": artifact_name,
+                "dependency": dependency_name,
+                "source_date": source_date,
+                "reference_date": reference_date,
+                "freshness_level": freshness_level or "stale",
+                "observed_freshness_level": observed_level,
+                "blocks_prediction": blocks_count > 0,
+                "blocks_count": blocks_count,
+                "lag_days": row.get("max_lag_days"),
+                "observed_lag_days": row.get("observed_max_lag_days"),
+            }
+        )
+
+    blocking_count = sum(1 for row in dependencies if row["blocks_prediction"])
+    status = "blocked" if blocking_count else "warn" if dependencies else "current"
+    if status == "blocked":
+        action = "block upgrades; refresh stale dependencies before upgrading watchlist signals"
+    elif status == "warn":
+        action = "downweight stale dependencies and show warning before using watchlist signals"
+    else:
+        action = "dependencies current"
+    evidence = "; ".join(
+        f"{row['artifact_name']} {row['source_date'] or '-'} < {row['reference_date'] or '-'} ({row['freshness_level']})"
+        for row in dependencies
+    )
+    return {
+        "status": status,
+        "action": action,
+        "watchlist_date": watchlist_date,
+        "stale_dependency_count": len(dependencies),
+        "blocking_dependency_count": blocking_count,
+        "dependencies": dependencies,
+        "evidence": evidence,
+    }
 
 
 def _cell_value(row: pd.Series | None, column: str) -> object | None:
@@ -1482,6 +1550,7 @@ class RefreshRuntime:
                 limit=36,
             ),
             "watchlist_freshness_summary": _build_watchlist_freshness_summary(self.output_dir),
+            "watchlist_dependency_freshness_gate": _build_watchlist_dependency_freshness_gate(self.output_dir),
             "agent_daily_self_review": _records_from_csv(
                 self.output_dir / "agent_daily_self_review.csv",
                 columns=[
@@ -3917,15 +3986,22 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
       const modelDate = priorityModelDate !== "-" ? priorityModelDate : dateOnly(payload.quant_agent_state?.latest_dates?.watchlist);
       const fileUpdated = payload.outputs?.watchlist_stock_focus?.modified_at || payload.outputs?.watchlist_stock_focus?.updated_at || "-";
       const visibleDate = priorityDate !== "-" ? priorityDate : focusDate;
+      const dependencyGate = payload.watchlist_dependency_freshness_gate || {};
+      const dependencyLagged = ["blocked", "warn"].includes(String(dependencyGate.status || ""));
+      const dependencyText = dependencyLagged ? `重点依赖滞后：${dependencyGate.evidence || dependencyGate.action || "-"}` : "";
       const isToday = visibleDate === todayChina;
       const lagsModel = focusDate !== "-" && modelDate !== "-" && focusDate < modelDate;
       const message = isToday
         ? `今日盘中观察已更新；日线模型基准是 ${modelDate}。`
         : `当前重点观察日期是 ${visibleDate}，不是今天 ${todayChina}。`;
       document.getElementById("watchlist-date-pair").textContent = `${visibleDate} / ${modelDate}`;
-      document.getElementById("watchlist-freshness-summary").className = isToday && !lagsModel ? "ok" : "warn";
-      document.getElementById("watchlist-freshness-summary").textContent = lagsModel ? `${message} 数据日期早于模型/参考日期：${modelDate}。` : message;
-      document.getElementById("watchlist-note").textContent = `实时观察日期：${visibleDate}；日线模型文件更新时间：${fileUpdated}`;
+      document.getElementById("watchlist-freshness-summary").className = isToday && !lagsModel && !dependencyLagged ? "ok" : "warn";
+      document.getElementById("watchlist-freshness-summary").textContent = lagsModel
+        ? `${message} 数据日期早于模型/参考日期：${modelDate}。`
+        : dependencyLagged
+          ? `${message} ${dependencyText}`
+          : message;
+      document.getElementById("watchlist-note").textContent = `实时观察日期：${visibleDate}；日线模型文件更新时间：${fileUpdated}${dependencyLagged ? `；${dependencyGate.action || dependencyText}` : ""}`;
     }
 
     function renderWatchlist(payload) {
