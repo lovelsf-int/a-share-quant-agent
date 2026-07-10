@@ -220,7 +220,7 @@ class AgentExecutionLearningIntegrationTests(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as tmp:
-            _, _, state = _build_quant_agent_state(
+            _, csv_path, state = _build_quant_agent_state(
                 Path(tmp),
                 started_at="2026-07-07 18:00:00",
                 finished_at="2026-07-07 18:30:00",
@@ -236,10 +236,13 @@ class AgentExecutionLearningIntegrationTests(unittest.TestCase):
                 live_scorecard=pd.DataFrame(),
                 watchlist_execution_scorecard=scorecard,
             )
+            summary = pd.read_csv(csv_path, encoding="utf-8-sig")
 
         execution_state = state["watchlist_execution_learning"]
+        warning_metric = summary.loc[summary["metric"] == "watchlist_execution_learning_warning_actions", "value"]
         self.assertEqual(execution_state["status"], "missed_rebound_warning")
         self.assertEqual(execution_state["warning_actions"][0]["action_code"], "zero_cap_observe")
+        self.assertEqual(warning_metric.iloc[0], "zero_cap_observe")
 
     def test_quant_agent_state_exposes_execution_adjusted_watchlist_rank(self) -> None:
         rank = pd.DataFrame(

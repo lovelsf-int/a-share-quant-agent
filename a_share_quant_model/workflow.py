@@ -1630,6 +1630,11 @@ def _build_quant_agent_state(
         "watchlist_live_gate_learning": live_gate_learning_state,
         "watchlist_profit_rank": profit_rank_state,
     }
+    execution_warning_actions = ",".join(
+        str(row.get("action_code", "") or "")
+        for row in execution_state.get("warning_actions", [])
+        if str(row.get("action_code", "") or "").strip()
+    )
 
     summary_rows = [
         {"metric": "generated_at", "value": finished_at},
@@ -1660,6 +1665,7 @@ def _build_quant_agent_state(
         {"metric": "watchlist_execution_learning_missed_rebound_count", "value": execution_state.get("missed_rebound_count")},
         {"metric": "watchlist_execution_learning_risk_control_help_rate", "value": execution_state.get("risk_control_help_rate")},
         {"metric": "watchlist_execution_learning_missed_rebound_rate", "value": execution_state.get("missed_rebound_rate")},
+        {"metric": "watchlist_execution_learning_warning_actions", "value": execution_warning_actions},
         {"metric": "watchlist_execution_intraday_learning_status", "value": intraday_learning_state.get("status")},
         {"metric": "watchlist_execution_intraday_learning_records", "value": intraday_learning_state.get("records")},
         {"metric": "watchlist_execution_intraday_risk_control_validated_count", "value": intraday_learning_state.get("risk_control_validated_count")},
