@@ -846,6 +846,45 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertIn('key: "action_code"', html)
             self.assertIn('key: "avg_return_1d"', html)
 
+    def test_status_payload_preserves_symbols_for_final_decision_and_confidence_tables(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "module_name": "重点股票",
+                        "symbol": "300223",
+                        "entity_name": "北京君正",
+                        "prob_up": 0.62,
+                        "threshold": 0.54,
+                        "final_decision": "偏多",
+                        "position_cap": 0.02,
+                        "recommended_action": "small capped position",
+                    }
+                ]
+            ).to_csv(output / "final_signal_decisions.csv", index=False, encoding="utf-8-sig")
+            pd.DataFrame(
+                [
+                    {
+                        "module_name": "重点股票",
+                        "symbol": "300223",
+                        "entity_name": "北京君正",
+                        "final_decision": "偏多",
+                        "current_prob_up": 0.62,
+                        "prob_bin": "(0.6, 0.7]",
+                        "bin_samples": 213,
+                        "empirical_up_rate": 0.62,
+                        "confidence_grade": "usable",
+                        "confidence_note": "historical bin supports current probability",
+                    }
+                ]
+            ).to_csv(output / "prediction_confidence_intervals.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+
+            self.assertEqual(payload["final_signal_decisions"][0]["symbol"], "300223")
+            self.assertEqual(payload["prediction_confidence_intervals"][0]["symbol"], "300223")
+
 
 if __name__ == "__main__":
     unittest.main()

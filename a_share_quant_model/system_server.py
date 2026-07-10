@@ -1532,6 +1532,7 @@ class RefreshRuntime:
                 self.output_dir / "final_signal_decisions.csv",
                 columns=[
                     "module_name",
+                    "symbol",
                     "entity_name",
                     "prob_up",
                     "raw_threshold_before_regime",
@@ -1562,6 +1563,7 @@ class RefreshRuntime:
                 self.output_dir / "prediction_confidence_intervals.csv",
                 columns=[
                     "module_name",
+                    "symbol",
                     "entity_name",
                     "final_decision",
                     "current_prob_up",
@@ -3301,6 +3303,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         payload.final_signal_decisions || [],
         [
           {{ key: "module_name", label: "妯″潡" }},
+          {{ key: "symbol", label: "Code" }},
           {{ key: "entity_name", label: "鏍囩殑" }},
           {{ key: "prob_up", label: "姒傜巼" }},
           {{ key: "prob_edge", label: "浼樺娍" }},
@@ -3327,6 +3330,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         payload.prediction_confidence_intervals || [],
         [
           {{ key: "module_name", label: "妯″潡" }},
+          {{ key: "symbol", label: "Code" }},
           {{ key: "entity_name", label: "鏍囩殑" }},
            {{ key: "final_decision", label: "鏈€缁堝喅绛? }},
           {{ key: "current_prob_up", label: "褰撳墠姒傜巼" }},
