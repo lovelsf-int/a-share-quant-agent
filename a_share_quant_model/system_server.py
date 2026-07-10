@@ -763,14 +763,39 @@ def _live_watchlist_payload(output_dir: Path) -> dict[str, object]:
             "profit_rank": _frame_records(profit_rank_frame, columns=WATCHLIST_PROFIT_RANK_COLUMNS, limit=12),
         }
     except Exception as exc:  # pragma: no cover - network dependent
-        cached = _records_from_csv(output_path, columns=WATCHLIST_INTRADAY_COLUMNS, limit=12)
-        cached_actions = _records_from_csv(output_dir / "watchlist_intraday_action.csv", columns=WATCHLIST_INTRADAY_ACTION_COLUMNS, limit=12)
-        cached_opening = _records_from_csv(output_dir / "watchlist_opening_execution.csv", columns=WATCHLIST_OPENING_EXECUTION_COLUMNS, limit=12)
-        cached_sizing = _records_from_csv(output_dir / "watchlist_position_sizing.csv", columns=WATCHLIST_POSITION_SIZING_COLUMNS, limit=12)
-        cached_intraday_review = _records_from_csv(output_dir / "watchlist_execution_intraday_review.csv", columns=WATCHLIST_EXECUTION_INTRADAY_REVIEW_COLUMNS, limit=12)
+        cached = _records_from_csv(output_path, columns=WATCHLIST_INTRADAY_COLUMNS, limit=12, sort_by_date="quote_time")
+        cached_actions = _records_from_csv(
+            output_dir / "watchlist_intraday_action.csv",
+            columns=WATCHLIST_INTRADAY_ACTION_COLUMNS,
+            limit=12,
+            sort_by_date="quote_time",
+        )
+        cached_opening = _records_from_csv(
+            output_dir / "watchlist_opening_execution.csv",
+            columns=WATCHLIST_OPENING_EXECUTION_COLUMNS,
+            limit=12,
+            sort_by_date="quote_time",
+        )
+        cached_sizing = _records_from_csv(
+            output_dir / "watchlist_position_sizing.csv",
+            columns=WATCHLIST_POSITION_SIZING_COLUMNS,
+            limit=12,
+            sort_by_date="quote_time",
+        )
+        cached_intraday_review = _records_from_csv(
+            output_dir / "watchlist_execution_intraday_review.csv",
+            columns=WATCHLIST_EXECUTION_INTRADAY_REVIEW_COLUMNS,
+            limit=12,
+            sort_by_date="quote_time",
+        )
         cached_tomorrow_gate = _records_from_csv(output_dir / "watchlist_tomorrow_feedback_gate.csv", columns=WATCHLIST_TOMORROW_FEEDBACK_GATE_COLUMNS, limit=12)
         cached_composite_gate = _records_from_csv(output_dir / "watchlist_composite_confirmation_gate.csv", columns=WATCHLIST_COMPOSITE_CONFIRMATION_GATE_COLUMNS, limit=12)
-        cached_live_gate = _records_from_csv(output_dir / "watchlist_live_confirmation_gate.csv", columns=WATCHLIST_LIVE_CONFIRMATION_GATE_COLUMNS, limit=12)
+        cached_live_gate = _records_from_csv(
+            output_dir / "watchlist_live_confirmation_gate.csv",
+            columns=WATCHLIST_LIVE_CONFIRMATION_GATE_COLUMNS,
+            limit=12,
+            sort_by_date="quote_time",
+        )
         return {
             "ok": False,
             "source": "cache",
@@ -1072,26 +1097,31 @@ class RefreshRuntime:
                 self.output_dir / "watchlist_intraday_snapshot.csv",
                 columns=WATCHLIST_INTRADAY_COLUMNS,
                 limit=12,
+                sort_by_date="quote_time",
             ),
             "watchlist_intraday_action": _records_from_csv(
                 self.output_dir / "watchlist_intraday_action.csv",
                 columns=WATCHLIST_INTRADAY_ACTION_COLUMNS,
                 limit=12,
+                sort_by_date="quote_time",
             ),
             "watchlist_opening_execution": _records_from_csv(
                 self.output_dir / "watchlist_opening_execution.csv",
                 columns=WATCHLIST_OPENING_EXECUTION_COLUMNS,
                 limit=12,
+                sort_by_date="quote_time",
             ),
             "watchlist_position_sizing": _records_from_csv(
                 self.output_dir / "watchlist_position_sizing.csv",
                 columns=WATCHLIST_POSITION_SIZING_COLUMNS,
                 limit=12,
+                sort_by_date="quote_time",
             ),
             "watchlist_live_confirmation_gate": _records_from_csv(
                 self.output_dir / "watchlist_live_confirmation_gate.csv",
                 columns=WATCHLIST_LIVE_CONFIRMATION_GATE_COLUMNS,
                 limit=12,
+                sort_by_date="quote_time",
             ),
             "watchlist_live_gate_scorecard": _records_from_csv(
                 self.output_dir / "watchlist_live_gate_scorecard.csv",
@@ -1108,6 +1138,7 @@ class RefreshRuntime:
                 self.output_dir / "watchlist_execution_intraday_review.csv",
                 columns=WATCHLIST_EXECUTION_INTRADAY_REVIEW_COLUMNS,
                 limit=12,
+                sort_by_date="quote_time",
             ),
             "watchlist_tomorrow_feedback_gate": _records_from_csv(
                 self.output_dir / "watchlist_tomorrow_feedback_gate.csv",
