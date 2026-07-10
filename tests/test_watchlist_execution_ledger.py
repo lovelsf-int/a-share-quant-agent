@@ -167,6 +167,75 @@ class WatchlistExecutionLedgerTests(unittest.TestCase):
         self.assertEqual(row["execution_result_label"], "pending")
         self.assertEqual(int(result.scorecard.iloc[0]["pending_records"]), 1)
 
+    def test_existing_pending_rows_are_backfilled_when_future_prices_arrive(self) -> None:
+        existing = pd.DataFrame(
+            [
+                {
+                    "generated_at": "2026-07-07 15:40:00",
+                    "decision_date": "2026-07-07",
+                    "quote_time": "2026-07-07 15:35:00",
+                    "symbol": "000988",
+                    "stock_name": "HGT",
+                    "reference_price": 100.0,
+                    "defense_level": 98.0,
+                    "reclaim_level": 103.0,
+                    "pressure_level": 110.0,
+                    "opening_action_code": "risk_first",
+                    "opening_action": "risk first",
+                    "allow_new_position": False,
+                    "urgency_score": 96,
+                    "suggested_new_position_pct": 0.0,
+                    "sizing_action_code": "no_new_position",
+                    "risk_budget_per_trade_pct": 0.005,
+                    "stop_distance_pct": 0.02,
+                    "outcome_status": "pending",
+                    "next_1d_date": "",
+                    "next_3d_date": "",
+                    "next_5d_date": "",
+                    "return_1d": float("nan"),
+                    "return_3d": float("nan"),
+                    "return_5d": float("nan"),
+                    "min_low_after_decision": float("nan"),
+                    "risk_triggered_after_decision": False,
+                    "avoided_loss_flag": False,
+                    "missed_rebound_flag": False,
+                    "execution_result_label": "pending",
+                    "source_files": "watchlist_opening_execution.csv;watchlist_position_sizing.csv;watchlist_stock_panel.csv",
+                }
+            ]
+        )
+        stock_panel = pd.DataFrame(
+            [
+                {"date": "2026-07-07", "symbol": "000988", "stock_name": "HGT", "close": 100.0, "low": 99.0},
+                {"date": "2026-07-08", "symbol": "000988", "stock_name": "HGT", "close": 94.0, "low": 93.0},
+                {"date": "2026-07-09", "symbol": "000988", "stock_name": "HGT", "close": 95.0, "low": 94.0},
+                {"date": "2026-07-10", "symbol": "000988", "stock_name": "HGT", "close": 91.0, "low": 89.0},
+            ]
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            result = build_watchlist_execution_ledger(
+                output_path=output / "watchlist_execution_ledger.csv",
+                scorecard_output_path=None,
+                opening_execution=pd.DataFrame(),
+                position_sizing=pd.DataFrame(),
+                stock_panel=stock_panel,
+                existing_ledger=existing,
+                generated_at="2026-07-10 18:00:00",
+            )
+
+        row = result.ledger.iloc[0]
+        self.assertEqual(row["outcome_status"], "settled_3d")
+        self.assertEqual(row["next_1d_date"], "2026-07-08")
+        self.assertEqual(row["next_3d_date"], "2026-07-10")
+        self.assertAlmostEqual(float(row["return_1d"]), -0.06)
+        self.assertAlmostEqual(float(row["return_3d"]), -0.09)
+        self.assertTrue(bool(row["risk_triggered_after_decision"]))
+        self.assertTrue(bool(row["avoided_loss_flag"]))
+        self.assertEqual(row["execution_result_label"], "risk_control_helped")
+        self.assertEqual(int(result.scorecard.iloc[0]["settled_records"]), 1)
+
     def test_missing_quote_time_uses_generated_at_for_decision_date(self) -> None:
         opening = pd.DataFrame(
             [

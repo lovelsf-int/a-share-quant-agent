@@ -148,6 +148,46 @@ def _status_from_offsets(rows: dict[int, pd.Series | None]) -> str:
     return "pending"
 
 
+def _outcome_fields(
+    *,
+    stock_panel: pd.DataFrame,
+    symbol: str,
+    decision_date: pd.Timestamp,
+    reference_price: float,
+    defense: float,
+) -> dict[str, Any]:
+    if stock_panel.empty or pd.isna(decision_date):
+        history = pd.DataFrame()
+    else:
+        history = stock_panel.loc[(stock_panel["symbol"] == symbol) & (stock_panel["date"] >= decision_date)].copy()
+        history = history.sort_values("date").reset_index(drop=True)
+    future = {offset: _future_row(history, offset) for offset in (1, 3, 5)}
+    returns: dict[int, float] = {}
+    future_dates: dict[int, str] = {}
+    for offset, future_row in future.items():
+        if future_row is None or pd.isna(reference_price) or reference_price == 0:
+            returns[offset] = float("nan")
+            future_dates[offset] = ""
+        else:
+            returns[offset] = float(future_row.get("close") / reference_price - 1.0)
+            future_dates[offset] = pd.Timestamp(future_row.get("date")).date().isoformat()
+
+    future_window = history.iloc[1:6].copy() if len(history) > 1 else pd.DataFrame()
+    min_low = float(future_window["low"].min()) if not future_window.empty else float("nan")
+    risk_triggered = bool(pd.notna(min_low) and pd.notna(defense) and min_low < defense)
+    return {
+        "outcome_status": _status_from_offsets(future),
+        "next_1d_date": future_dates[1],
+        "next_3d_date": future_dates[3],
+        "next_5d_date": future_dates[5],
+        "return_1d": returns[1],
+        "return_3d": returns[3],
+        "return_5d": returns[5],
+        "min_low_after_decision": min_low,
+        "risk_triggered_after_decision": risk_triggered,
+    }
+
+
 def _label_row(row: dict[str, Any]) -> tuple[bool, bool, str]:
     action = str(row.get("opening_action_code", "") or "")
     sizing = str(row.get("sizing_action_code", "") or "")
@@ -188,24 +228,15 @@ def _build_new_ledger(
     for _, source in merged.iterrows():
         symbol = _symbol(source.get("symbol"))
         decision_date = pd.Timestamp(source.get("decision_date")).normalize()
-        history = stock_panel.loc[(stock_panel["symbol"] == symbol) & (stock_panel["date"] >= decision_date)].copy()
-        history = history.sort_values("date").reset_index(drop=True)
         reference_price = _number(source.get("current_price"))
-        future = {offset: _future_row(history, offset) for offset in (1, 3, 5)}
-        returns: dict[int, float] = {}
-        future_dates: dict[int, str] = {}
-        for offset, future_row in future.items():
-            if future_row is None or pd.isna(reference_price) or reference_price == 0:
-                returns[offset] = float("nan")
-                future_dates[offset] = ""
-            else:
-                returns[offset] = float(future_row.get("close") / reference_price - 1.0)
-                future_dates[offset] = pd.Timestamp(future_row.get("date")).date().isoformat()
-
-        future_window = history.iloc[1:6].copy() if len(history) > 1 else pd.DataFrame()
-        min_low = float(future_window["low"].min()) if not future_window.empty else float("nan")
         defense = _number(source.get("defense_level"))
-        risk_triggered = bool(pd.notna(min_low) and pd.notna(defense) and min_low < defense)
+        outcome = _outcome_fields(
+            stock_panel=stock_panel,
+            symbol=symbol,
+            decision_date=decision_date,
+            reference_price=reference_price,
+            defense=defense,
+        )
         row = {
             "generated_at": generated_at,
             "decision_date": decision_date.date().isoformat(),
@@ -224,17 +255,9 @@ def _build_new_ledger(
             "sizing_action_code": str(source.get("sizing_action_code", "")),
             "risk_budget_per_trade_pct": _number(source.get("risk_budget_per_trade_pct")) if "risk_budget_per_trade_pct" in sizing_cols else float("nan"),
             "stop_distance_pct": _number(source.get("stop_distance_pct")) if "stop_distance_pct" in sizing_cols else float("nan"),
-            "outcome_status": _status_from_offsets(future),
-            "next_1d_date": future_dates[1],
-            "next_3d_date": future_dates[3],
-            "next_5d_date": future_dates[5],
-            "return_1d": returns[1],
-            "return_3d": returns[3],
-            "return_5d": returns[5],
-            "min_low_after_decision": min_low,
-            "risk_triggered_after_decision": risk_triggered,
             "source_files": "watchlist_opening_execution.csv;watchlist_position_sizing.csv;watchlist_stock_panel.csv",
         }
+        row.update(outcome)
         avoided, missed, label = _label_row(row)
         row["avoided_loss_flag"] = avoided
         row["missed_rebound_flag"] = missed
@@ -244,9 +267,44 @@ def _build_new_ledger(
     return pd.DataFrame(rows, columns=LEDGER_COLUMNS)
 
 
+def _backfill_pending_rows(ledger: pd.DataFrame, stock_panel: pd.DataFrame) -> pd.DataFrame:
+    if ledger.empty or stock_panel.empty:
+        return ledger
+    result = ledger.copy()
+    result["symbol"] = result["symbol"].map(_symbol)
+    for index, row in result.iterrows():
+        if str(row.get("outcome_status", "") or "") != "pending":
+            continue
+        decision_date = pd.to_datetime(row.get("decision_date"), errors="coerce")
+        if pd.isna(decision_date):
+            continue
+        reference_price = _number(row.get("reference_price"))
+        defense = _number(row.get("defense_level"))
+        outcome = _outcome_fields(
+            stock_panel=stock_panel,
+            symbol=_symbol(row.get("symbol")),
+            decision_date=pd.Timestamp(decision_date).normalize(),
+            reference_price=reference_price,
+            defense=defense,
+        )
+        if outcome["outcome_status"] == "pending":
+            continue
+        updated = row.to_dict()
+        updated.update(outcome)
+        avoided, missed, label = _label_row(updated)
+        outcome["avoided_loss_flag"] = avoided
+        outcome["missed_rebound_flag"] = missed
+        outcome["execution_result_label"] = label
+        for column, value in outcome.items():
+            result.at[index, column] = value
+    return result
+
+
 def _merge_existing(existing: pd.DataFrame, new_rows: pd.DataFrame) -> pd.DataFrame:
     if existing.empty:
         return new_rows
+    if new_rows.empty:
+        return existing.reset_index(drop=True)
     merged = pd.concat([existing, new_rows], ignore_index=True, sort=False)
     merged["symbol"] = merged["symbol"].map(_symbol)
     merged = merged.sort_values(["decision_date", "symbol", "generated_at"]).drop_duplicates(
@@ -263,8 +321,8 @@ def _build_scorecard(ledger: pd.DataFrame) -> pd.DataFrame:
     for action_code, group in ledger.groupby("opening_action_code", dropna=False):
         settled = group.loc[group["outcome_status"].astype(str) != "pending"].copy()
         settled_count = int(len(settled))
-        avoided = int(group["avoided_loss_flag"].fillna(False).astype(bool).sum())
-        missed = int(group["missed_rebound_flag"].fillna(False).astype(bool).sum())
+        avoided = int(group["avoided_loss_flag"].apply(_bool).sum())
+        missed = int(group["missed_rebound_flag"].apply(_bool).sum())
         rows.append(
             {
                 "module_key": "watchlist_execution",
@@ -302,6 +360,7 @@ def build_watchlist_execution_ledger(
     existing = _read_frame(existing_ledger if existing_ledger is not None else (output if output.exists() else None))
     new_rows = _build_new_ledger(opening=opening, sizing=sizing, stock_panel=panel, generated_at=generated)
     ledger = _merge_existing(existing, new_rows)
+    ledger = _backfill_pending_rows(ledger, panel)
     scorecard = _build_scorecard(ledger)
 
     output.parent.mkdir(parents=True, exist_ok=True)

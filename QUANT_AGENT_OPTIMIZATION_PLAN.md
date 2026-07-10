@@ -279,3 +279,8 @@ The immediate priority is now signal-date clarity and session-aware execution di
 - Wired the scorecard into `watchlist_composite_confirmation_gate.csv` as a reliability weight, so weak external evidence is downweighted instead of acting as an unquestioned hard blocker.
 - Exposed the learning layer through the workflow manifest, local control room API, static dashboard, data health, freshness audit, system health checks, and delivery package.
 
+### 2026-07-10 Execution Learning Backfill Fix
+
+- Fixed `watchlist_execution_ledger.csv` so existing `pending` rows are re-evaluated when later watchlist stock prices become available.
+- The execution scorecard now separates settled and pending feedback instead of leaving older rows permanently pending.
+- Refreshed the local state so `quant_agent_state` reports settled execution-learning evidence and the tomorrow feedback gate can cite `risk_control_helpful` instead of only `pending_learning`.
