@@ -189,6 +189,58 @@ class AgentExecutionLearningIntegrationTests(unittest.TestCase):
         self.assertAlmostEqual(execution_state["risk_control_help_rate"], 0.75)
         self.assertIn("watchlist_execution_learning_status", set(summary["metric"]))
 
+    def test_quant_agent_state_preserves_action_level_missed_rebound_warning(self) -> None:
+        scorecard = pd.DataFrame(
+            [
+                {
+                    "action_code": "risk_first",
+                    "records": 10,
+                    "settled_records": 10,
+                    "pending_records": 0,
+                    "avoided_loss_count": 8,
+                    "missed_rebound_count": 0,
+                    "risk_control_help_rate": 0.80,
+                    "missed_rebound_rate": 0.0,
+                    "avg_return_1d": -0.01,
+                    "avg_return_3d": -0.02,
+                },
+                {
+                    "action_code": "zero_cap_observe",
+                    "records": 2,
+                    "settled_records": 2,
+                    "pending_records": 0,
+                    "avoided_loss_count": 0,
+                    "missed_rebound_count": 2,
+                    "risk_control_help_rate": 0.0,
+                    "missed_rebound_rate": 1.0,
+                    "avg_return_1d": 0.10,
+                    "avg_return_3d": 0.12,
+                },
+            ]
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _, _, state = _build_quant_agent_state(
+                Path(tmp),
+                started_at="2026-07-07 18:00:00",
+                finished_at="2026-07-07 18:30:00",
+                duration_seconds=1800.0,
+                index_latest=pd.DataFrame(),
+                industry_latest=pd.DataFrame(),
+                watchlist_focus=pd.DataFrame(),
+                final_decisions=pd.DataFrame(),
+                trade_gate_summary=pd.DataFrame(),
+                model_health=pd.DataFrame(),
+                data_health=pd.DataFrame(),
+                reliability_alerts=pd.DataFrame(),
+                live_scorecard=pd.DataFrame(),
+                watchlist_execution_scorecard=scorecard,
+            )
+
+        execution_state = state["watchlist_execution_learning"]
+        self.assertEqual(execution_state["status"], "missed_rebound_warning")
+        self.assertEqual(execution_state["warning_actions"][0]["action_code"], "zero_cap_observe")
+
     def test_quant_agent_state_exposes_execution_adjusted_watchlist_rank(self) -> None:
         rank = pd.DataFrame(
             [

@@ -1299,6 +1299,7 @@ def _build_quant_agent_state(
         "risk_control_help_rate": None,
         "missed_rebound_rate": None,
         "actions": [],
+        "warning_actions": [],
     }
     if not execution_scorecard_rows.empty:
         records = int(_numeric_column(execution_scorecard_rows, "records").fillna(0.0).sum())
@@ -1308,9 +1309,12 @@ def _build_quant_agent_state(
         missed_rebound = int(_numeric_column(execution_scorecard_rows, "missed_rebound_count").fillna(0.0).sum())
         help_rate = avoided_loss / settled if settled > 0 else None
         missed_rate = missed_rebound / settled if settled > 0 else None
+        action_missed = _numeric_column(execution_scorecard_rows, "missed_rebound_count").fillna(0.0)
+        action_missed_rate = _numeric_column(execution_scorecard_rows, "missed_rebound_rate").fillna(0.0)
+        warning_actions = execution_scorecard_rows.loc[(action_missed >= 2.0) & (action_missed_rate >= 0.35)].copy()
         if settled <= 0:
             execution_status = "pending_learning"
-        elif missed_rebound >= 2 and missed_rate is not None and missed_rate >= 0.35:
+        elif not warning_actions.empty or (missed_rebound >= 2 and missed_rate is not None and missed_rate >= 0.35):
             execution_status = "missed_rebound_warning"
         elif avoided_loss >= 2 and help_rate is not None and help_rate >= 0.50:
             execution_status = "risk_control_helpful"
@@ -1326,6 +1330,7 @@ def _build_quant_agent_state(
             "risk_control_help_rate": help_rate,
             "missed_rebound_rate": missed_rate,
             "actions": _json_ready_records(execution_scorecard_rows.head(12)),
+            "warning_actions": _json_ready_records(warning_actions.head(12)),
         }
     intraday_review_rows = watchlist_execution_intraday_review.copy() if watchlist_execution_intraday_review is not None else pd.DataFrame()
     intraday_learning_state: dict[str, object] = {
