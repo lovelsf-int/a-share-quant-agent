@@ -375,6 +375,45 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertEqual(payload["watchlist_intraday_action"][0]["quote_time"], "2026-07-10 10:25:00")
             self.assertEqual(payload["watchlist_intraday_action"][0]["action_rationale"], "latest quote")
 
+    def test_priority_view_uses_latest_intraday_quote_for_same_symbol(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-10 09:35:00",
+                        "quote_time": "2026-07-10 09:35:00",
+                        "symbol": "000988",
+                        "stock_name": "HGT",
+                        "current_price": 146.2,
+                        "intraday_pct_change": -4.1,
+                        "intraday_action": "risk first",
+                        "urgency_score": 92,
+                        "action_rationale": "old quote",
+                        "quote_status": "live_sina",
+                    },
+                    {
+                        "generated_at": "2026-07-10 10:25:00",
+                        "quote_time": "2026-07-10 10:25:00",
+                        "symbol": "000988",
+                        "stock_name": "HGT",
+                        "current_price": 151.8,
+                        "intraday_pct_change": -0.4,
+                        "intraday_action": "observe rebound",
+                        "urgency_score": 40,
+                        "action_rationale": "latest quote",
+                        "quote_status": "live_sina",
+                    },
+                ]
+            ).to_csv(output / "watchlist_intraday_action.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+            row = payload["watchlist_priority_view"][0]
+
+            self.assertEqual(row["quote_time"], "2026-07-10 10:25:00")
+            self.assertEqual(row["current_price"], 151.8)
+            self.assertEqual(row["action_rationale"], "latest quote")
+
     def test_status_payload_exposes_watchlist_intraday_execution_review(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)

@@ -55,6 +55,16 @@ def _read_csv_frame(path: Path) -> pd.DataFrame:
     return frame
 
 
+def _sort_frame_by_date_desc(frame: pd.DataFrame, date_column: str | None) -> pd.DataFrame:
+    if date_column is None or frame.empty or date_column not in frame.columns:
+        return frame
+    return (
+        frame.assign(_status_payload_sort_date=pd.to_datetime(frame[date_column], errors="coerce"))
+        .sort_values("_status_payload_sort_date", ascending=False, na_position="last", kind="mergesort")
+        .drop(columns=["_status_payload_sort_date"])
+    )
+
+
 def _records_from_csv(
     path: Path,
     *,
@@ -65,12 +75,7 @@ def _records_from_csv(
     frame = _read_csv_frame(path)
     if frame.empty:
         return []
-    if sort_by_date is not None and sort_by_date in frame.columns:
-        frame = (
-            frame.assign(_status_payload_sort_date=pd.to_datetime(frame[sort_by_date], errors="coerce"))
-            .sort_values("_status_payload_sort_date", ascending=False, na_position="last", kind="mergesort")
-            .drop(columns=["_status_payload_sort_date"])
-        )
+    frame = _sort_frame_by_date_desc(frame, sort_by_date)
     if columns is not None:
         keep = [column for column in columns if column in frame.columns]
         frame = frame[keep]
@@ -270,10 +275,10 @@ def _ordered_symbols(*frames: pd.DataFrame) -> list[str]:
 def _build_watchlist_priority_view(output_dir: Path) -> list[dict[str, object]]:
     focus = _read_csv_frame(output_dir / "watchlist_stock_focus.csv")
     rank = _read_csv_frame(output_dir / "watchlist_profit_rank.csv")
-    action = _read_csv_frame(output_dir / "watchlist_intraday_action.csv")
+    action = _sort_frame_by_date_desc(_read_csv_frame(output_dir / "watchlist_intraday_action.csv"), "quote_time")
     tomorrow_gate = _read_csv_frame(output_dir / "watchlist_tomorrow_feedback_gate.csv")
     composite_gate = _read_csv_frame(output_dir / "watchlist_composite_confirmation_gate.csv")
-    live_gate = _read_csv_frame(output_dir / "watchlist_live_confirmation_gate.csv")
+    live_gate = _sort_frame_by_date_desc(_read_csv_frame(output_dir / "watchlist_live_confirmation_gate.csv"), "quote_time")
 
     focus_rows = _symbol_rows(focus)
     rank_rows = _symbol_rows(rank)
