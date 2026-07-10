@@ -288,7 +288,7 @@ def _build_watchlist_priority_view(output_dir: Path) -> list[dict[str, object]]:
     live_gate_rows = _symbol_rows(live_gate)
     rows: list[dict[str, object]] = []
 
-    for symbol in _ordered_symbols(live_gate, rank, action, focus, tomorrow_gate, composite_gate):
+    for symbol in _ordered_symbols(rank, action, live_gate, focus, tomorrow_gate, composite_gate):
         focus_row = focus_rows.get(symbol)
         rank_row = rank_rows.get(symbol)
         action_row = action_rows.get(symbol)

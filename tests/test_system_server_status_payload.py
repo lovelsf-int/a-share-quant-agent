@@ -414,6 +414,81 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertEqual(row["current_price"], 151.8)
             self.assertEqual(row["action_rationale"], "latest quote")
 
+    def test_priority_view_uses_profit_rank_order_when_live_gate_covers_all_symbols(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-10 10:25:00",
+                        "quote_time": "2026-07-10 10:25:00",
+                        "symbol": "000988",
+                        "stock_name": "HGT",
+                        "live_gate_action": "observe_only",
+                        "allow_intraday_execution": False,
+                        "allow_new_position": False,
+                        "max_position_cap": 0.0,
+                        "required_confirmation": "risk_control_first",
+                        "confidence_score": 40,
+                        "session_phase": "morning_session",
+                        "execution_mode": "live_overlay_required",
+                        "composite_action": "risk_control_first",
+                        "opening_action_code": "zero_cap_observe",
+                        "current_price": 151.8,
+                        "intraday_pct_change": -0.4,
+                        "freshness_status": "current",
+                        "reason": "rank 2 live row appears first in source file",
+                    },
+                    {
+                        "generated_at": "2026-07-10 10:25:00",
+                        "quote_time": "2026-07-10 10:25:00",
+                        "symbol": "002415",
+                        "stock_name": "HKWS",
+                        "live_gate_action": "confirmed_small_position_watch",
+                        "allow_intraday_execution": True,
+                        "allow_new_position": True,
+                        "max_position_cap": 0.03,
+                        "required_confirmation": "reclaim_level_and_sector_confirmation",
+                        "confidence_score": 76,
+                        "session_phase": "morning_session",
+                        "execution_mode": "live_overlay_required",
+                        "composite_action": "confirmed_reclaim_watch",
+                        "opening_action_code": "confirmed_small_position_watch",
+                        "current_price": 34.45,
+                        "intraday_pct_change": 1.2,
+                        "freshness_status": "current",
+                        "reason": "rank 1 live row appears second in source file",
+                    },
+                ]
+            ).to_csv(output / "watchlist_live_confirmation_gate.csv", index=False, encoding="utf-8-sig")
+            pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-10 15:10:00",
+                        "date": "2026-07-10",
+                        "rank": 2,
+                        "symbol": "000988",
+                        "stock_name": "HGT",
+                        "risk_adjusted_score": 21.12,
+                    },
+                    {
+                        "generated_at": "2026-07-10 15:10:00",
+                        "date": "2026-07-10",
+                        "rank": 1,
+                        "symbol": "002415",
+                        "stock_name": "HKWS",
+                        "risk_adjusted_score": 38.16,
+                    },
+                ]
+            ).to_csv(output / "watchlist_profit_rank.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+
+            self.assertEqual(payload["watchlist_priority_view"][0]["symbol"], "002415")
+            self.assertEqual(payload["watchlist_priority_view"][0]["rank"], 1)
+            self.assertEqual(payload["watchlist_priority_view"][1]["symbol"], "000988")
+            self.assertEqual(payload["watchlist_priority_view"][1]["rank"], 2)
+
     def test_status_payload_exposes_watchlist_intraday_execution_review(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
