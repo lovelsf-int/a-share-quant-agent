@@ -62,6 +62,50 @@ class WatchlistExecutionIntradayReviewTests(unittest.TestCase):
         self.assertAlmostEqual(float(row["same_day_return"]), 153.59 / 149.09 - 1.0)
         self.assertAlmostEqual(float(row["intraday_low_return_from_reference"]), 148.01 / 149.09 - 1.0)
 
+    def test_missing_quote_time_uses_generated_at_for_decision_fields(self) -> None:
+        opening = pd.DataFrame(
+            [
+                {
+                    "generated_at": "2026-07-10 17:50:32",
+                    "quote_time": "",
+                    "symbol": "000988",
+                    "stock_name": "HGT",
+                    "open": 165.98,
+                    "current_price": 158.07,
+                    "defense_level": 150.0,
+                    "reclaim_level": 162.0,
+                    "pressure_level": 180.0,
+                    "opening_action_code": "zero_cap_observe",
+                    "opening_action": "observe",
+                    "allow_new_position": False,
+                }
+            ]
+        )
+        intraday = pd.DataFrame(
+            [
+                {
+                    "generated_at": "2026-07-10 17:50:32",
+                    "quote_time": "",
+                    "symbol": "000988",
+                    "stock_name": "HGT",
+                    "current_price": 158.07,
+                    "high": 168.98,
+                    "low": 157.8,
+                }
+            ]
+        )
+
+        review = build_watchlist_execution_intraday_review(
+            opening_execution=opening,
+            intraday_snapshot=intraday,
+            position_sizing=pd.DataFrame(),
+        )
+
+        row = review.iloc[0]
+        self.assertEqual(row["decision_date"], "2026-07-10")
+        self.assertEqual(row["quote_time"], "2026-07-10 17:50:32")
+        self.assertEqual(row["generated_at"], "2026-07-10 17:50:32")
+
     def test_quant_agent_state_summarizes_intraday_execution_learning(self) -> None:
         review = pd.DataFrame(
             [

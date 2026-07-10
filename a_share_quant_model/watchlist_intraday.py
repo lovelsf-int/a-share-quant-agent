@@ -70,9 +70,11 @@ def _fetch_sina_snapshot(stock_map: dict[str, str], *, timeout: float) -> pd.Dat
         change_amount = current - previous_close if pd.notna(current) and pd.notna(previous_close) else float("nan")
         pct_change = change_amount / previous_close * 100.0 if pd.notna(change_amount) and previous_close else float("nan")
         quote_time = " ".join(item for item in [values[30] if len(values) > 30 else "", values[31] if len(values) > 31 else ""] if item)
+        trade_date = quote_time[:10] if quote_time else generated_at[:10]
         records.append(
             {
                 "generated_at": generated_at,
+                "trade_date": trade_date,
                 "quote_time": quote_time,
                 "symbol": symbol,
                 "stock_name": name,
@@ -141,6 +143,7 @@ def fetch_watchlist_intraday_snapshot(
         return frame
     rows = payload.get("data", {}).get("diff", []) or []
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    trade_date = generated_at[:10]
     records: list[dict[str, object]] = []
     by_symbol = {str(row.get("f12", "")).zfill(6): row for row in rows}
     for symbol, name in stock_map.items():
@@ -153,6 +156,8 @@ def fetch_watchlist_intraday_snapshot(
         records.append(
             {
                 "generated_at": generated_at,
+                "trade_date": trade_date,
+                "quote_time": generated_at,
                 "symbol": symbol,
                 "stock_name": name,
                 "current_price": current,

@@ -71,6 +71,26 @@ def _number(value: Any) -> float:
     return float(parsed) if pd.notna(parsed) else float("nan")
 
 
+def _text(value: Any) -> str:
+    if value is None:
+        return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    text = str(value).strip()
+    return "" if text.lower() in {"nan", "nat", "none"} else text
+
+
+def _first_text(*values: Any) -> str:
+    for value in values:
+        text = _text(value)
+        if text:
+            return text
+    return ""
+
+
 def _bool(value: Any) -> bool:
     if isinstance(value, bool):
         return value
@@ -169,9 +189,17 @@ def build_watchlist_execution_intraday_review(
         symbol = _symbol(source.get("symbol"))
         live = intraday_by_symbol.get(symbol, {})
         sizing = sizing_by_symbol.get(symbol, {})
-        quote_time = str(live.get("quote_time", source.get("quote_time", "")) or "")
+        generated = _first_text(generated_at, live.get("generated_at"), source.get("generated_at"))
+        decision_time = _first_text(
+            live.get("quote_time"),
+            source.get("quote_time"),
+            live.get("generated_at"),
+            source.get("generated_at"),
+            generated_at,
+        )
+        quote_time = _first_text(live.get("quote_time"), source.get("quote_time"), decision_time)
         decision_date = ""
-        parsed_date = pd.to_datetime(quote_time or source.get("quote_time", ""), errors="coerce")
+        parsed_date = pd.to_datetime(decision_time, errors="coerce")
         if pd.notna(parsed_date):
             decision_date = pd.Timestamp(parsed_date).date().isoformat()
 
@@ -201,7 +229,7 @@ def build_watchlist_execution_intraday_review(
             low_return=low_return,
         )
         row = {
-            "generated_at": generated_at or str(live.get("generated_at", source.get("generated_at", "")) or ""),
+            "generated_at": generated,
             "decision_date": decision_date,
             "quote_time": quote_time,
             "symbol": symbol,

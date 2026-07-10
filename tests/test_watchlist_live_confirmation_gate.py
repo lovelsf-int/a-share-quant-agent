@@ -214,6 +214,79 @@ class WatchlistLiveConfirmationGateTests(unittest.TestCase):
             saved = pd.read_csv(base / "watchlist_live_confirmation_gate.csv", dtype={"symbol": str})
             self.assertEqual(saved.iloc[0]["symbol"], "300604")
 
+    def test_live_quote_uses_generated_at_when_quote_time_is_missing(self) -> None:
+        result = build_watchlist_live_confirmation_gate(
+            session_signal_gate=pd.DataFrame(
+                [
+                    {
+                        "session_date": "2026-07-10",
+                        "session_phase": "morning_session",
+                        "daily_signal_scope": "previous_close_model",
+                        "execution_mode": "live_overlay_required",
+                        "blocks_current_day_confirmation": False,
+                    }
+                ]
+            ),
+            intraday_snapshot=pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-10 10:08:00",
+                        "quote_time": "",
+                        "symbol": "300604",
+                        "stock_name": "CCT",
+                        "current_price": 386.5,
+                        "pct_change": 2.9,
+                        "quote_status": "live",
+                    }
+                ]
+            ),
+            opening_execution=pd.DataFrame(
+                [
+                    {
+                        "generated_at": "2026-07-10 10:08:00",
+                        "quote_time": "",
+                        "symbol": "300604",
+                        "stock_name": "CCT",
+                        "opening_action_code": "confirmed_small_position_watch",
+                        "allow_new_position": True,
+                        "position_cap": 0.05,
+                        "current_price": 386.5,
+                        "reclaim_level": 383.0,
+                    }
+                ]
+            ),
+            composite_confirmation_gate=pd.DataFrame(
+                [
+                    {
+                        "gate_date": "2026-07-09",
+                        "symbol": "300604",
+                        "stock_name": "CCT",
+                        "composite_action": "confirmed_reclaim_watch",
+                        "allow_signal_upgrade": True,
+                        "allow_new_position": True,
+                        "max_position_cap": 0.05,
+                        "required_confirmation": "reclaim_level_and_sector_confirmation",
+                        "confidence_score": 78,
+                    }
+                ]
+            ),
+            position_sizing=pd.DataFrame(
+                [
+                    {
+                        "symbol": "300604",
+                        "stock_name": "CCT",
+                        "suggested_new_position_pct": 0.03,
+                    }
+                ]
+            ),
+            generated_at="2026-07-10 10:08:00",
+        )
+
+        row = result.iloc[0]
+        self.assertEqual(row["live_gate_action"], "confirmed_small_position_watch")
+        self.assertEqual(row["quote_time"], "2026-07-10 10:08:00")
+        self.assertTrue(bool(row["allow_intraday_execution"]))
+
 
 if __name__ == "__main__":
     unittest.main()

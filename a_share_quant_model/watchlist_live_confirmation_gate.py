@@ -75,9 +75,23 @@ def _float(value: object, default: float = float("nan")) -> float:
 
 
 def _text(value: object) -> str:
-    if value is None or pd.isna(value):
+    if value is None:
         return ""
-    return str(value)
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    text = str(value).strip()
+    return "" if text.lower() in {"nan", "nat", "none"} else text
+
+
+def _first_text(*values: object) -> str:
+    for value in values:
+        text = _text(value)
+        if text:
+            return text
+    return ""
 
 
 def _lookup(frame: pd.DataFrame, symbol_col: str = "symbol") -> dict[str, dict[str, object]]:
@@ -110,7 +124,12 @@ def _symbols(*frames: pd.DataFrame) -> list[str]:
 
 
 def _valid_live_quote(live_row: dict[str, object], opening_row: dict[str, object]) -> bool:
-    quote_time = _text(live_row.get("quote_time", opening_row.get("quote_time", ""))).strip()
+    quote_time = _first_text(
+        live_row.get("quote_time"),
+        opening_row.get("quote_time"),
+        live_row.get("generated_at"),
+        opening_row.get("generated_at"),
+    )
     quote_status = _text(live_row.get("quote_status", "")).strip().lower()
     current_price = _float(live_row.get("current_price", opening_row.get("current_price")))
     if not quote_time:
@@ -298,7 +317,13 @@ def build_watchlist_live_confirmation_gate(
         rows.append(
             {
                 "generated_at": generated,
-                "quote_time": live_row.get("quote_time", opening_row.get("quote_time", "")),
+                "quote_time": _first_text(
+                    live_row.get("quote_time"),
+                    opening_row.get("quote_time"),
+                    live_row.get("generated_at"),
+                    opening_row.get("generated_at"),
+                    generated,
+                ),
                 "session_date": session.get("session_date", ""),
                 "symbol": symbol,
                 "stock_name": live_row.get("stock_name", opening_row.get("stock_name", composite_row.get("stock_name", symbol))),
