@@ -175,6 +175,69 @@ class WatchlistCompositeConfirmationGateTests(unittest.TestCase):
             self.assertIn("external_risk_relief", row["required_confirmation"])
             self.assertLess(float(row["confidence_score"]), 50.0)
 
+    def test_unreliable_external_risk_does_not_block_without_local_volume_risk(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+
+            result = build_watchlist_composite_confirmation_gate(
+                output_path=base / "watchlist_composite_confirmation_gate.csv",
+                overnight_us_market_signal=pd.DataFrame(
+                    [
+                        {
+                            "context_date": "2026-07-09",
+                            "external_risk_level": "high_external_risk",
+                            "external_risk_score": 84,
+                            "suggested_gate_action": "tighten_tech_growth_gate",
+                            "evidence": "SOX fell sharply",
+                        }
+                    ]
+                ),
+                overnight_signal_scorecard=pd.DataFrame(
+                    [
+                        {
+                            "external_risk_level": "high_external_risk",
+                            "suggested_gate_action": "tighten_tech_growth_gate",
+                            "settled_records": 6,
+                            "risk_warning_validated_count": 1,
+                            "risk_warning_overcautious_count": 4,
+                            "external_reliability_weight": 0.5,
+                            "external_reliability_label": "downweight_external_risk",
+                            "external_reliability_reason": "overcautious=4 exceeds validated=1",
+                        }
+                    ]
+                ),
+                market_volume_signal=pd.DataFrame(
+                    [
+                        {"metric": "market_date", "value": "2026-07-09"},
+                        {"metric": "signal", "value": "volume_expansion"},
+                        {"metric": "signal_text", "value": "strong volume expansion"},
+                    ]
+                ),
+                watchlist_tomorrow_feedback_gate=pd.DataFrame(
+                    [
+                        {
+                            "gate_date": "2026-07-09",
+                            "symbol": "300604",
+                            "stock_name": "CCT",
+                            "gate_level": "confirmation_required",
+                            "gate_action": "conditional_reclaim_only",
+                            "allow_new_position": True,
+                            "max_position_cap": 0.05,
+                            "required_confirmation": "reclaim_level_and_sector_confirmation",
+                        }
+                    ]
+                ),
+                generated_at="2026-07-09 23:25:00",
+            )
+
+            row = result.iloc[0]
+            self.assertEqual(row["composite_action"], "wait_for_reclaim_confirmation")
+            self.assertFalse(bool(row["allow_signal_upgrade"]))
+            self.assertFalse(bool(row["allow_new_position"]))
+            self.assertEqual(float(row["external_reliability_weight"]), 0.5)
+            self.assertEqual(row["external_reliability_label"], "downweight_external_risk")
+            self.assertIn("external reliability downweighted", row["reason"])
+
 
 if __name__ == "__main__":
     unittest.main()

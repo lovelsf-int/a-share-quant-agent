@@ -355,6 +355,36 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertIn('id="watchlist-composite-confirmation-gate-table"', html)
             self.assertIn("复合确认门禁", html)
 
+    def test_status_payload_exposes_overnight_signal_scorecard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "module_key": "overnight_us_signal",
+                        "external_risk_level": "high_external_risk",
+                        "suggested_gate_action": "tighten_tech_growth_gate",
+                        "records": 6,
+                        "settled_records": 6,
+                        "pending_records": 0,
+                        "risk_warning_validated_count": 1,
+                        "risk_warning_overcautious_count": 4,
+                        "risk_warning_validation_rate": 0.1667,
+                        "risk_warning_overcautious_rate": 0.6667,
+                        "external_reliability_weight": 0.5,
+                        "external_reliability_label": "downweight_external_risk",
+                        "external_reliability_reason": "overcautious=4 exceeds validated=1",
+                    }
+                ]
+            ).to_csv(output / "overnight_us_signal_scorecard.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+            html = _render_app_html(payload, host="127.0.0.1", port=8787)
+
+            self.assertEqual(payload["overnight_us_signal_scorecard"][0]["module_key"], "overnight_us_signal")
+            self.assertEqual(payload["overnight_us_signal_scorecard"][0]["external_reliability_weight"], 0.5)
+            self.assertIn('id="overnight-us-signal-scorecard-table"', html)
+
     def test_status_payload_exposes_live_confirmation_gate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)

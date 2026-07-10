@@ -151,6 +151,22 @@ DEFAULT_DATA_HEALTH_SPECS = (
         min_rows=1,
     ),
     DataHealthSpec(
+        "overnight_us_signal_ledger",
+        "Overnight US signal learning ledger",
+        "overnight_us_signal_ledger.csv",
+        "Watchlist",
+        date_column="signal_date",
+        min_rows=4,
+    ),
+    DataHealthSpec(
+        "overnight_us_signal_scorecard",
+        "Overnight US signal learning scorecard",
+        "overnight_us_signal_scorecard.csv",
+        "Watchlist",
+        date_column=None,
+        min_rows=1,
+    ),
+    DataHealthSpec(
         "policy_international_matrix",
         "政策国际综合研判",
         "policy_international_matrix.csv",

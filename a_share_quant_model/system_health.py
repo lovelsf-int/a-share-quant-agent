@@ -51,6 +51,8 @@ REQUIRED_ARTIFACTS = (
     "watchlist_stock_focus.csv",
     "policy_international_matrix.csv",
     "overnight_us_market_signal.csv",
+    "overnight_us_signal_ledger.csv",
+    "overnight_us_signal_scorecard.csv",
     "focus_stock_playbook.csv",
     "watchlist_profit_rank.csv",
     "watchlist_sector_confirmation.csv",
@@ -269,7 +271,7 @@ def build_system_health(
 
     package_check, package_info = _zip_check(
         output / "a_share_prediction_package.zip",
-        required_names=("check_a_share_system.ps1", PROJECT_DOC_NAME, "PROJECT_GUIDE.md", "system_manifest.json", "focus_stock_playbook.csv", "watchlist_profit_rank.csv", "watchlist_sector_confirmation.csv", "watchlist_reversal_setup.csv", "watchlist_morning_plan.csv", "watchlist_tomorrow_feedback_gate.csv", "watchlist_composite_confirmation_gate.csv", "watchlist_opening_execution.csv", "watchlist_position_sizing.csv", "watchlist_live_confirmation_gate.csv", "watchlist_live_gate_ledger.csv", "watchlist_live_gate_scorecard.csv", "watchlist_execution_intraday_review.csv", "watchlist_execution_ledger.csv", "watchlist_execution_scorecard.csv", "watchlist_move_attribution.csv", "watchlist_event_evidence.csv", "watchlist_event_impact.csv", "agent_daily_self_review.csv", "session_signal_gate.csv", "quant_agent_state.json", "industry_model_diagnostics.json", "industry_model_diagnostics.csv", "market_volume_signal.json", "market_volume_signal.csv", "runtime_dependency_health.json", "runtime_dependency_health.csv", "market_regime_validation.csv", "market_regime_daily.csv", "market_regime_trade_gate.csv", "market_regime_threshold_delta_lookup.csv", "market_regime_threshold_stability.csv", "probability_calibration_method_comparison.csv", "overnight_us_market_signal.csv", "QUANT_AGENT_OPTIMIZATION_PLAN.md"),
+        required_names=("check_a_share_system.ps1", PROJECT_DOC_NAME, "PROJECT_GUIDE.md", "system_manifest.json", "focus_stock_playbook.csv", "watchlist_profit_rank.csv", "watchlist_sector_confirmation.csv", "watchlist_reversal_setup.csv", "watchlist_morning_plan.csv", "watchlist_tomorrow_feedback_gate.csv", "watchlist_composite_confirmation_gate.csv", "watchlist_opening_execution.csv", "watchlist_position_sizing.csv", "watchlist_live_confirmation_gate.csv", "watchlist_live_gate_ledger.csv", "watchlist_live_gate_scorecard.csv", "watchlist_execution_intraday_review.csv", "watchlist_execution_ledger.csv", "watchlist_execution_scorecard.csv", "watchlist_move_attribution.csv", "watchlist_event_evidence.csv", "watchlist_event_impact.csv", "agent_daily_self_review.csv", "session_signal_gate.csv", "quant_agent_state.json", "industry_model_diagnostics.json", "industry_model_diagnostics.csv", "market_volume_signal.json", "market_volume_signal.csv", "runtime_dependency_health.json", "runtime_dependency_health.csv", "market_regime_validation.csv", "market_regime_daily.csv", "market_regime_trade_gate.csv", "market_regime_threshold_delta_lookup.csv", "market_regime_threshold_stability.csv", "probability_calibration_method_comparison.csv", "overnight_us_market_signal.csv", "overnight_us_signal_ledger.csv", "overnight_us_signal_scorecard.csv", "QUANT_AGENT_OPTIMIZATION_PLAN.md"),
     )
     email_check, email_info = _zip_check(
         output / "a_share_email_attachments.zip",

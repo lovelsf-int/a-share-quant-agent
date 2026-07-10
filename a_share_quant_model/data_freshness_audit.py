@@ -36,6 +36,7 @@ SOURCES = (
     FreshnessSource("industry_predictions_latest.csv", "industry", "date", entity_col="industry_name", blocks_prediction_when_stale=True),
     FreshnessSource("international_context_latest.csv", "international_context", "date", entity_col="context_name", blocks_prediction_when_stale=False, reference_scope="context"),
     FreshnessSource("overnight_us_market_signal.csv", "overnight_us_market_signal", "context_date", entity_col="primary_context", blocks_prediction_when_stale=False, reference_scope="context"),
+    FreshnessSource("overnight_us_signal_ledger.csv", "overnight_us_signal_ledger", "signal_date", entity_col="stock_name", blocks_prediction_when_stale=False, reference_scope="context"),
     FreshnessSource("market_volume_signal.csv", "market_volume", "market_date", entity_col=None, symbol_col=None, blocks_prediction_when_stale=False, reference_scope="live"),
 )
 

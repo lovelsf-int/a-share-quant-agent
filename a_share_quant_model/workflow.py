@@ -41,6 +41,7 @@ from .probability_calibration_methods import build_probability_calibration_metho
 from .model_explainability import build_model_explainability
 from .model_health import build_model_health
 from .overnight_market_signal import build_overnight_us_market_signal
+from .overnight_signal_learning import build_overnight_signal_learning
 from .institution_holding import build_institution_holding_profiles, build_trade_gate_summary
 from .monitor import build_validation_monitor_outputs, summarize_prediction_file, summarize_prediction_symbol_windows
 from .pipeline import PerSymbolModelSelectorPipeline, PerSymbolTrendPipeline, train_pipeline
@@ -114,6 +115,8 @@ class RefreshResult:
     watchlist_execution_intraday_review: pd.DataFrame
     watchlist_tomorrow_feedback_gate: pd.DataFrame
     watchlist_composite_confirmation_gate: pd.DataFrame
+    overnight_us_signal_ledger: pd.DataFrame
+    overnight_us_signal_scorecard: pd.DataFrame
     watchlist_live_confirmation_gate: pd.DataFrame
     watchlist_live_gate_ledger: pd.DataFrame
     watchlist_live_gate_scorecard: pd.DataFrame
@@ -2562,6 +2565,8 @@ def run_full_refresh(
     watchlist_morning_plan_path = output / "watchlist_morning_plan.csv"
     watchlist_tomorrow_feedback_gate_path = output / "watchlist_tomorrow_feedback_gate.csv"
     watchlist_composite_confirmation_gate_path = output / "watchlist_composite_confirmation_gate.csv"
+    overnight_signal_ledger_path = output / "overnight_us_signal_ledger.csv"
+    overnight_signal_scorecard_path = output / "overnight_us_signal_scorecard.csv"
     watchlist_live_confirmation_gate_path = output / "watchlist_live_confirmation_gate.csv"
     watchlist_morning_plan = build_watchlist_morning_plan(
         output_path=watchlist_morning_plan_path,
@@ -2728,10 +2733,20 @@ def run_full_refresh(
     watchlist_composite_confirmation_gate = build_watchlist_composite_confirmation_gate(
         output_path=watchlist_composite_confirmation_gate_path,
         overnight_us_market_signal=overnight_signal.frame,
+        overnight_signal_scorecard=overnight_signal_scorecard_path,
         market_volume_signal=market_volume.summary,
         watchlist_tomorrow_feedback_gate=watchlist_tomorrow_feedback_gate,
         watchlist_profit_rank=watchlist_profit_rank,
         watchlist_morning_plan=watchlist_morning_plan,
+        generated_at=interim_generated_at,
+    )
+    overnight_signal_learning_artifacts = build_overnight_signal_learning(
+        output_path=overnight_signal_ledger_path,
+        scorecard_output_path=overnight_signal_scorecard_path,
+        overnight_signal=overnight_signal.frame,
+        composite_confirmation_gate=watchlist_composite_confirmation_gate,
+        stock_panel=stock_panel,
+        existing_ledger=overnight_signal_ledger_path,
         generated_at=interim_generated_at,
     )
     watchlist_live_confirmation_gate = build_watchlist_live_confirmation_gate(
@@ -2864,6 +2879,7 @@ def run_full_refresh(
         industry_model_path=industry_latest_path,
         market_context_path=market_context_snapshot_path,
         overnight_market_signal_path=overnight_signal_path,
+        overnight_signal_scorecard_path=overnight_signal_scorecard_path,
         monitor_summary_path=monitor_artifacts.summary_path,
         model_health_path=model_health_path,
         reliability_alerts_path=reliability_alerts_path,
@@ -2949,6 +2965,8 @@ def run_full_refresh(
         watchlist_execution_intraday_review=watchlist_execution_intraday_review,
         watchlist_tomorrow_feedback_gate=watchlist_tomorrow_feedback_gate,
         watchlist_composite_confirmation_gate=watchlist_composite_confirmation_gate,
+        overnight_us_signal_ledger=overnight_signal_learning_artifacts.ledger,
+        overnight_us_signal_scorecard=overnight_signal_learning_artifacts.scorecard,
         watchlist_live_confirmation_gate=watchlist_live_confirmation_gate,
         watchlist_live_gate_scorecard=watchlist_live_gate_artifacts.scorecard,
         watchlist_profit_rank=watchlist_profit_rank,
@@ -3049,12 +3067,16 @@ def run_full_refresh(
         "international_market_context": str(market_context_path),
         "international_context_snapshot": str(market_context_snapshot_path),
         "overnight_us_market_signal": str(overnight_signal_path),
+        "overnight_us_signal_ledger": str(overnight_signal_ledger_path),
+        "overnight_us_signal_scorecard": str(overnight_signal_scorecard_path),
         "project_documents": {key: str(path) for key, path in docs.items()},
         "latest_index_predictions": _json_ready_records(index_latest),
         "latest_industry_predictions": _json_ready_records(industry_latest.sort_values("prob_up", ascending=False).head(12)),
         "latest_watchlist_predictions": _json_ready_records(watchlist_latest),
         "latest_market_context": _json_ready_records(market_context_snapshot),
         "overnight_us_market_signal_highlights": _json_ready_records(overnight_signal.frame) if not overnight_signal.frame.empty else [],
+        "overnight_us_signal_ledger_highlights": _json_ready_records(overnight_signal_learning_artifacts.ledger.head(12)) if not overnight_signal_learning_artifacts.ledger.empty else [],
+        "overnight_us_signal_scorecard_highlights": _json_ready_records(overnight_signal_learning_artifacts.scorecard.head(12)) if not overnight_signal_learning_artifacts.scorecard.empty else [],
         "live_prediction_highlights": _json_ready_records(live_ledger_artifacts.scorecard.head(9)) if not live_ledger_artifacts.scorecard.empty else [],
         "validation_monitor_highlights": _json_ready_records(monitor_artifacts.summary.head(9)) if not monitor_artifacts.summary.empty else [],
         "market_regime_validation_highlights": _json_ready_records(market_regime_artifacts.summary.head(18)) if not market_regime_artifacts.summary.empty else [],
@@ -3214,6 +3236,8 @@ def run_full_refresh(
         market_context_path,
         market_context_snapshot_path,
         overnight_signal_path,
+        overnight_signal_ledger_path,
+        overnight_signal_scorecard_path,
         stock_panel_path,
         _index_symbol_model_selection_path(output),
         watchlist_model_path,

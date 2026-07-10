@@ -272,3 +272,10 @@ The immediate priority is now signal-date clarity and session-aware execution di
 - The sizing layer gives 0% when opening execution disallows new exposure, when the stop level is invalid, or when model/guard position cap is zero; otherwise it takes the smaller of risk-budget cap and model position cap.
 - Wired the artifact into the refresh workflow, local control room API/live refresh path, static dashboard, data health, data freshness audit, system health check, and delivery package.
 
+### 2026-07-10 Overnight US Signal Learning Upgrade
+
+- Added `overnight_us_signal_ledger.csv` to backfill each overnight US risk reference against the next 1/3/5 trading-day watchlist returns.
+- Added `overnight_us_signal_scorecard.csv` to distinguish validated external-risk warnings, over-tightened risk warnings, validated supportive signals, and failed supportive signals.
+- Wired the scorecard into `watchlist_composite_confirmation_gate.csv` as a reliability weight, so weak external evidence is downweighted instead of acting as an unquestioned hard blocker.
+- Exposed the learning layer through the workflow manifest, local control room API, static dashboard, data health, freshness audit, system health checks, and delivery package.
+

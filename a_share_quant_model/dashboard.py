@@ -216,6 +216,7 @@ def _documentation_cards(base_dir: Path) -> str:
         ("watchlist_symbol_model_selection.csv", "重点股选型", "查看重点股票池的专属模型选择记录。"),
         ("international_context_latest.csv", "国际联动", "查看港股、国企指数和费城半导体的最新联动判断。"),
         ("overnight_us_market_signal.csv", "Overnight US Market Signal", "Compress overseas semiconductor and risk appetite moves into a tech-growth gate reference."),
+        ("overnight_us_signal_scorecard.csv", "Overnight US Signal Learning", "Scores whether overnight US risk references recently helped or over-tightened watchlist gates."),
         ("international_market_context.csv", "国际上下文明细", "查看重点股模块使用的国际市场上下文序列。"),
         ("a_share_prediction_package.zip", "交付压缩包", "直接获取完整打包结果。"),
     ]
@@ -260,6 +261,7 @@ def build_dashboard(
     industry_model_path: str | Path | None = None,
     market_context_path: str | Path | None = None,
     overnight_market_signal_path: str | Path | None = None,
+    overnight_signal_scorecard_path: str | Path | None = None,
     monitor_summary_path: str | Path | None = None,
     model_health_path: str | Path | None = None,
     reliability_alerts_path: str | Path | None = None,
@@ -317,6 +319,7 @@ def build_dashboard(
     industry_model = pd.read_csv(industry_model_path) if industry_model_path and Path(industry_model_path).exists() else None
     market_context = pd.read_csv(market_context_path) if market_context_path and Path(market_context_path).exists() else None
     overnight_market_signal = pd.read_csv(overnight_market_signal_path) if overnight_market_signal_path and Path(overnight_market_signal_path).exists() else None
+    overnight_signal_scorecard = pd.read_csv(overnight_signal_scorecard_path) if overnight_signal_scorecard_path and Path(overnight_signal_scorecard_path).exists() else None
     monitor_summary = pd.read_csv(monitor_summary_path) if monitor_summary_path and Path(monitor_summary_path).exists() else None
     model_health = pd.read_csv(model_health_path) if model_health_path and Path(model_health_path).exists() else None
     reliability_alerts = pd.read_csv(reliability_alerts_path) if reliability_alerts_path and Path(reliability_alerts_path).exists() else None
@@ -822,6 +825,15 @@ def build_dashboard(
       {_table(overnight_market_signal, [("context_date", "Date"), ("primary_context", "Context"), ("return_1d", "1D"), ("external_risk_level", "Risk"), ("external_risk_score", "Score"), ("overnight_bias", "Bias"), ("suggested_gate_action", "Gate"), ("affected_themes", "Themes"), ("evidence", "Evidence")], 4)}
     </section>"""
 
+    overnight_signal_scorecard_html = ""
+    if overnight_signal_scorecard is not None and not overnight_signal_scorecard.empty:
+        overnight_signal_scorecard_html = f"""
+    <section>
+      <h2>Overnight US Signal Learning</h2>
+      {_table(overnight_signal_scorecard, [("external_risk_level", "Risk"), ("suggested_gate_action", "Gate"), ("records", "Records"), ("settled_records", "Settled"), ("risk_warning_validation_rate", "Risk Valid"), ("risk_warning_overcautious_rate", "Over Tight"), ("supportive_validation_rate", "Support Valid"), ("supportive_failure_rate", "Support Fail"), ("external_reliability_weight", "Weight"), ("external_reliability_label", "Reliability"), ("external_reliability_reason", "Reason")], 8)}
+      <p class="note">This scorecard keeps overnight US-market references as a learned reliability overlay rather than a fixed hard gate.</p>
+    </section>"""
+
     policy_matrix_html = ""
     if policy_matrix is not None and not policy_matrix.empty:
         policy_matrix_html = f"""
@@ -970,6 +982,7 @@ def build_dashboard(
     {focus_playbook_html}
     {market_context_html}
     {overnight_market_signal_html}
+    {overnight_signal_scorecard_html}
     {policy_matrix_html}
     {validation_html}
     {model_health_html}

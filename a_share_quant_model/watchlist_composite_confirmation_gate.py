@@ -21,6 +21,9 @@ OUTPUT_COLUMNS = [
     "external_risk_level",
     "external_risk_score",
     "external_gate_action",
+    "external_reliability_weight",
+    "external_reliability_label",
+    "external_reliability_reason",
     "external_context",
     "market_volume_signal",
     "market_volume_text",
@@ -138,7 +141,46 @@ def _first_row(frame: pd.DataFrame) -> pd.Series:
     return frame.iloc[0] if not frame.empty else pd.Series(dtype=object)
 
 
-def _external_context(overnight: pd.DataFrame) -> dict[str, object]:
+def _external_reliability(scorecard: pd.DataFrame, *, level: str, action: str) -> dict[str, object]:
+    if scorecard.empty:
+        return {
+            "weight": 1.0,
+            "label": "no_learning_evidence",
+            "reason": "overnight signal scorecard unavailable",
+        }
+    data = scorecard.copy()
+    if "external_risk_level" not in data.columns:
+        return {
+            "weight": 1.0,
+            "label": "invalid_learning_evidence",
+            "reason": "scorecard missing external_risk_level",
+        }
+    data["_level"] = data["external_risk_level"].astype(str)
+    rows = data.loc[data["_level"] == str(level)].copy()
+    if "suggested_gate_action" in rows.columns and action:
+        action_rows = rows.loc[rows["suggested_gate_action"].astype(str) == str(action)].copy()
+        if not action_rows.empty:
+            rows = action_rows
+    if rows.empty:
+        return {
+            "weight": 1.0,
+            "label": "no_matching_learning_evidence",
+            "reason": f"no scorecard row for {level}",
+        }
+    if "settled_records" in rows.columns:
+        rows["_settled"] = pd.to_numeric(rows["settled_records"], errors="coerce").fillna(0)
+        rows = rows.sort_values("_settled", ascending=False)
+    row = rows.iloc[0]
+    weight = _as_float(row.get("external_reliability_weight"), 1.0)
+    weight = max(0.25, min(1.25, weight))
+    return {
+        "weight": weight,
+        "label": str(row.get("external_reliability_label", "") or "learned_reliability"),
+        "reason": str(row.get("external_reliability_reason", "") or "scorecard evidence applied"),
+    }
+
+
+def _external_context(overnight: pd.DataFrame, scorecard: pd.DataFrame) -> dict[str, object]:
     row = _first_row(overnight)
     level = str(row.get("external_risk_level", "unknown") or "unknown")
     score = _as_float(row.get("external_risk_score"), 50.0)
@@ -156,11 +198,17 @@ def _external_context(overnight: pd.DataFrame) -> dict[str, object]:
     else:
         bias_score = 0.0
         state = "external neutral"
+    reliability = _external_reliability(scorecard, level=level, action=action)
+    weighted_bias_score = bias_score * float(reliability["weight"])
     return {
         "level": level,
         "score": score,
         "action": action,
-        "bias_score": bias_score,
+        "bias_score": weighted_bias_score,
+        "raw_bias_score": bias_score,
+        "reliability_weight": reliability["weight"],
+        "reliability_label": reliability["label"],
+        "reliability_reason": reliability["reason"],
         "state": state,
         "evidence": evidence,
     }
@@ -205,6 +253,7 @@ def build_watchlist_composite_confirmation_gate(
     *,
     output_path: str | Path,
     overnight_us_market_signal: pd.DataFrame | str | Path | None = None,
+    overnight_signal_scorecard: pd.DataFrame | str | Path | None = None,
     market_volume_signal: pd.DataFrame | str | Path | None = None,
     watchlist_tomorrow_feedback_gate: pd.DataFrame | str | Path | None = None,
     watchlist_profit_rank: pd.DataFrame | str | Path | None = None,
@@ -222,6 +271,11 @@ def build_watchlist_composite_confirmation_gate(
         if overnight_us_market_signal is not None
         else base_dir / "overnight_us_market_signal.csv"
     )
+    scorecard_source = (
+        overnight_signal_scorecard
+        if overnight_signal_scorecard is not None
+        else base_dir / "overnight_us_signal_scorecard.csv"
+    )
     volume_source = market_volume_signal if market_volume_signal is not None else base_dir / "market_volume_signal.csv"
     tomorrow_source = (
         watchlist_tomorrow_feedback_gate
@@ -232,6 +286,7 @@ def build_watchlist_composite_confirmation_gate(
     morning_source = watchlist_morning_plan if watchlist_morning_plan is not None else base_dir / "watchlist_morning_plan.csv"
 
     overnight = _read_frame(overnight_source)
+    scorecard = _read_frame(scorecard_source)
     volume = _read_frame(volume_source)
     tomorrow = _read_frame(tomorrow_source, dtype={"symbol": str})
     rank = _read_frame(rank_source, dtype={"symbol": str})
@@ -241,11 +296,11 @@ def build_watchlist_composite_confirmation_gate(
     rank_by_symbol = _rows_by_symbol(rank)
     morning_by_symbol = _rows_by_symbol(morning)
     symbols = _ordered_symbols(tomorrow, rank, morning)
-    external = _external_context(overnight)
+    external = _external_context(overnight, scorecard)
     volume_state = _volume_context(volume)
     generated = generated_at or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     gate_date = generated[:10]
-    source_files = _source_names([overnight_source, volume_source, tomorrow_source, rank_source, morning_source])
+    source_files = _source_names([overnight_source, scorecard_source, volume_source, tomorrow_source, rank_source, morning_source])
 
     rows: list[dict[str, object]] = []
     for symbol in symbols:
@@ -267,7 +322,8 @@ def build_watchlist_composite_confirmation_gate(
         tomorrow_confirmation = str(tomorrow_row.get("required_confirmation", "") or "follow_existing_plan_confirmation")
         external_risky = external["score"] >= 60 or external["level"] in {"high_external_risk", "elevated_external_risk"}
         volume_risky = volume_state["signal"] in {"volume_contraction", "mild_contraction"} or volume_state["score"] < -10
-        external_supportive = external["score"] <= 25 or external["level"] == "supportive_external_risk"
+        reliable_external = float(external["reliability_weight"]) >= 0.75
+        external_supportive = (external["score"] <= 25 or external["level"] == "supportive_external_risk") and reliable_external
         volume_confirmed = volume_state["signal"] in {"volume_expansion", "mild_expansion"}
 
         confidence = max(0.0, min(100.0, 50.0 + float(external["bias_score"]) + float(volume_state["score"])))
@@ -278,7 +334,7 @@ def build_watchlist_composite_confirmation_gate(
         required_confirmation = tomorrow_confirmation
         reason_parts = [str(external["state"]), str(volume_state["state"])]
 
-        if external_risky or volume_risky:
+        if (external_risky and reliable_external) or volume_risky:
             composite_action = "external_or_volume_risk_control"
             allow_upgrade = False
             allow_new = False
@@ -286,6 +342,15 @@ def build_watchlist_composite_confirmation_gate(
             required_confirmation = "reclaim_level_volume_and_external_risk_relief"
             confidence = min(confidence, 45.0)
             reason_parts.append("external or market volume risk blocks conditional upgrade")
+        elif external_risky and not reliable_external:
+            reason_parts.append("external reliability downweighted; local confirmation required")
+            if tomorrow_action == "conditional_reclaim_only":
+                composite_action = "wait_for_reclaim_confirmation"
+                allow_upgrade = False
+                allow_new = False
+                max_cap = 0.0
+                required_confirmation = tomorrow_confirmation
+                confidence = min(confidence, 60.0)
         elif tomorrow_action == "risk_control_first" or tomorrow_level == "block_new_position" or not tomorrow_allow:
             composite_action = "risk_control_first"
             allow_upgrade = False
@@ -328,6 +393,9 @@ def build_watchlist_composite_confirmation_gate(
                 "external_risk_level": external["level"],
                 "external_risk_score": round(float(external["score"]), 2),
                 "external_gate_action": external["action"],
+                "external_reliability_weight": round(float(external["reliability_weight"]), 4),
+                "external_reliability_label": external["reliability_label"],
+                "external_reliability_reason": external["reliability_reason"],
                 "external_context": external["evidence"],
                 "market_volume_signal": volume_state["signal"],
                 "market_volume_text": volume_state["text"],

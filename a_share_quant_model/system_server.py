@@ -90,6 +90,7 @@ WATCHLIST_FRESHNESS_DATE_COLUMNS = {
     "industry_predictions_latest.csv": "date",
     "international_context_latest.csv": "date",
     "overnight_us_market_signal.csv": "context_date",
+    "overnight_us_signal_ledger.csv": "signal_date",
 }
 
 LATEST_DATE_ONLY_FRESHNESS_ARTIFACTS = {"watchlist_execution_ledger.csv", "watchlist_live_gate_ledger.csv"}
@@ -546,9 +547,48 @@ WATCHLIST_COMPOSITE_CONFIRMATION_GATE_COLUMNS = [
     "confidence_score",
     "external_risk_level",
     "external_risk_score",
+    "external_reliability_weight",
+    "external_reliability_label",
     "market_volume_signal",
     "tomorrow_gate_action",
     "reason",
+]
+
+OVERNIGHT_US_SIGNAL_SCORECARD_COLUMNS = [
+    "module_key",
+    "external_risk_level",
+    "suggested_gate_action",
+    "records",
+    "settled_records",
+    "pending_records",
+    "risk_warning_validated_count",
+    "risk_warning_overcautious_count",
+    "supportive_validated_count",
+    "supportive_failed_count",
+    "risk_warning_validation_rate",
+    "risk_warning_overcautious_rate",
+    "supportive_validation_rate",
+    "supportive_failure_rate",
+    "avg_return_1d",
+    "avg_return_3d",
+    "external_reliability_weight",
+    "external_reliability_label",
+    "external_reliability_reason",
+]
+
+OVERNIGHT_US_SIGNAL_LEDGER_COLUMNS = [
+    "signal_date",
+    "context_date",
+    "symbol",
+    "stock_name",
+    "external_risk_level",
+    "suggested_gate_action",
+    "composite_action",
+    "outcome_status",
+    "return_1d",
+    "return_3d",
+    "return_5d",
+    "signal_result_label",
 ]
 
 WATCHLIST_LIVE_CONFIRMATION_GATE_COLUMNS = [
@@ -673,6 +713,7 @@ def _live_watchlist_payload(output_dir: Path) -> dict[str, object]:
         composite_gate_frame = build_watchlist_composite_confirmation_gate(
             output_path=output_dir / "watchlist_composite_confirmation_gate.csv",
             overnight_us_market_signal=output_dir / "overnight_us_market_signal.csv",
+            overnight_signal_scorecard=output_dir / "overnight_us_signal_scorecard.csv",
             market_volume_signal=output_dir / "market_volume_signal.csv",
             watchlist_tomorrow_feedback_gate=tomorrow_gate_frame,
             watchlist_profit_rank=profit_rank_frame,
@@ -913,6 +954,8 @@ class RefreshRuntime:
             "watchlist_execution_intraday_review": _artifact_info(self.output_dir / "watchlist_execution_intraday_review.csv"),
             "watchlist_tomorrow_feedback_gate": _artifact_info(self.output_dir / "watchlist_tomorrow_feedback_gate.csv"),
             "watchlist_composite_confirmation_gate": _artifact_info(self.output_dir / "watchlist_composite_confirmation_gate.csv"),
+            "overnight_us_signal_ledger": _artifact_info(self.output_dir / "overnight_us_signal_ledger.csv"),
+            "overnight_us_signal_scorecard": _artifact_info(self.output_dir / "overnight_us_signal_scorecard.csv"),
             "watchlist_execution_ledger": _artifact_info(self.output_dir / "watchlist_execution_ledger.csv"),
             "watchlist_execution_scorecard": _artifact_info(self.output_dir / "watchlist_execution_scorecard.csv"),
             "runtime_dependency_health": _artifact_info(self.output_dir / "runtime_dependency_health.json"),
@@ -938,6 +981,8 @@ class RefreshRuntime:
             "watchlist_symbol_model_selection": _artifact_info(self.output_dir / "watchlist_symbol_model_selection.csv"),
             "market_context_snapshot": _artifact_info(self.output_dir / "international_context_latest.csv"),
             "overnight_us_market_signal": _artifact_info(self.output_dir / "overnight_us_market_signal.csv"),
+            "overnight_us_signal_ledger": _artifact_info(self.output_dir / "overnight_us_signal_ledger.csv"),
+            "overnight_us_signal_scorecard": _artifact_info(self.output_dir / "overnight_us_signal_scorecard.csv"),
             "market_context_history": _artifact_info(self.output_dir / "international_market_context.csv"),
             "policy_international_matrix": _artifact_info(self.output_dir / "policy_international_matrix.csv"),
             "focus_stock_playbook": _artifact_info(self.output_dir / "focus_stock_playbook.csv"),
@@ -1060,6 +1105,16 @@ class RefreshRuntime:
                 self.output_dir / "watchlist_composite_confirmation_gate.csv",
                 columns=WATCHLIST_COMPOSITE_CONFIRMATION_GATE_COLUMNS,
                 limit=12,
+            ),
+            "overnight_us_signal_scorecard": _records_from_csv(
+                self.output_dir / "overnight_us_signal_scorecard.csv",
+                columns=OVERNIGHT_US_SIGNAL_SCORECARD_COLUMNS,
+                limit=12,
+            ),
+            "overnight_us_signal_ledger": _records_from_csv(
+                self.output_dir / "overnight_us_signal_ledger.csv",
+                columns=OVERNIGHT_US_SIGNAL_LEDGER_COLUMNS,
+                limit=16,
             ),
             "watchlist_execution_scorecard": _records_from_csv(
                 self.output_dir / "watchlist_execution_scorecard.csv",
@@ -2035,6 +2090,11 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         <div id="overnight-us-market-signal-table"></div>
       </article>
       <article class="panel">
+        <h2>Overnight Signal Learning</h2>
+        <p>Tracks whether overnight US risk references recently helped or over-tightened A-share watchlist gates.</p>
+        <div id="overnight-us-signal-scorecard-table"></div>
+      </article>
+      <article class="panel">
         <h2>姣忔棩鍐崇瓥鎽樿</h2>
         <p>鎶婇噸鐐硅偂绁ㄣ€佹澘鍧楀弽寮广€侀珮浣嶉闄┿€佸浗闄呰仈鍔ㄥ拰妯″瀷娌荤悊鍘嬬缉鎴愪竴寮犱紭鍏堢骇琛紝閫傚悎鍏堟壂涓€鐪煎啀鎵撳紑鏄庣粏銆?/p>
         <div id="decision-snapshot-table"></div>
@@ -2822,6 +2882,30 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         {{
           return_1d: (value) => formatPct(value, 2),
           external_risk_score: (value) => formatNumber(value, 0)
+        }}
+      );
+
+      document.getElementById("overnight-us-signal-scorecard-table").innerHTML = renderTable(
+        payload.overnight_us_signal_scorecard || [],
+        [
+          {{ key: "external_risk_level", label: "Risk" }},
+          {{ key: "suggested_gate_action", label: "Gate" }},
+          {{ key: "records", label: "Records" }},
+          {{ key: "settled_records", label: "Settled" }},
+          {{ key: "risk_warning_validation_rate", label: "Risk Valid" }},
+          {{ key: "risk_warning_overcautious_rate", label: "Over Tight" }},
+          {{ key: "supportive_validation_rate", label: "Support Valid" }},
+          {{ key: "supportive_failure_rate", label: "Support Fail" }},
+          {{ key: "external_reliability_weight", label: "Weight" }},
+          {{ key: "external_reliability_label", label: "Reliability" }},
+          {{ key: "external_reliability_reason", label: "Reason" }}
+        ],
+        {{
+          risk_warning_validation_rate: (value) => formatPct(value, 2),
+          risk_warning_overcautious_rate: (value) => formatPct(value, 2),
+          supportive_validation_rate: (value) => formatPct(value, 2),
+          supportive_failure_rate: (value) => formatPct(value, 2),
+          external_reliability_weight: (value) => formatNumber(value, 2)
         }}
       );
 
@@ -3709,6 +3793,10 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         <h3>成交量</h3>
         <div id="market-volume-table"></div>
       </div>
+      <div class="full">
+        <h3>外盘学习评分</h3>
+        <div id="overnight-us-signal-scorecard-table"></div>
+      </div>
     </section>
 
     <section class="card" id="runtime">
@@ -3915,6 +4003,17 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         { key: "value", label: "数值" },
         { key: "note", label: "备注" },
       ]);
+      document.getElementById("overnight-us-signal-scorecard-table").innerHTML = renderTable(payload.overnight_us_signal_scorecard || [], [
+        { key: "external_risk_level", label: "外盘状态" },
+        { key: "suggested_gate_action", label: "门禁动作" },
+        { key: "records", label: "记录" },
+        { key: "settled_records", label: "已回填" },
+        { key: "risk_warning_validation_rate", label: "风险有效率", format: (value) => formatPct(value, 2) },
+        { key: "risk_warning_overcautious_rate", label: "过度谨慎率", format: (value) => formatPct(value, 2) },
+        { key: "external_reliability_weight", label: "权重", format: (value) => formatNumber(value, 2) },
+        { key: "external_reliability_label", label: "可靠性" },
+        { key: "external_reliability_reason", label: "原因" },
+      ]);
     }
 
     function renderRuntime(payload) {
@@ -3936,6 +4035,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         "market_volume_signal",
         "watchlist_tomorrow_feedback_gate",
         "watchlist_composite_confirmation_gate",
+        "overnight_us_signal_scorecard",
         "watchlist_live_confirmation_gate",
         "watchlist_live_gate_scorecard",
         "watchlist_live_gate_ledger",
