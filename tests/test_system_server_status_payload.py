@@ -274,6 +274,23 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
 
             self.assertIn("watchlist_execution_learning", review_types)
 
+    def test_status_payload_keeps_quant_agent_warning_metrics_visible(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            rows = [{"metric": f"filler_{idx}", "value": str(idx)} for idx in range(25)]
+            rows.append(
+                {
+                    "metric": "watchlist_execution_learning_warning_actions",
+                    "value": "zero_cap_observe",
+                }
+            )
+            pd.DataFrame(rows).to_csv(output / "quant_agent_state.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+            metrics = {row["metric"]: row["value"] for row in payload["quant_agent_state_csv"]}
+
+            self.assertEqual(metrics["watchlist_execution_learning_warning_actions"], "zero_cap_observe")
+
     def test_status_payload_exposes_watchlist_intraday_execution_review(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)

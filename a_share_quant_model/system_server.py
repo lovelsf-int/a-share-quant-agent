@@ -1008,7 +1008,7 @@ class RefreshRuntime:
             "outputs": outputs,
             "scheduled_refresh_status": _read_json(self.output_dir / "scheduled_refresh_status.json"),
             "quant_agent_state": _read_json(self.output_dir / "quant_agent_state.json"),
-            "quant_agent_state_csv": _records_from_csv(self.output_dir / "quant_agent_state.csv", limit=20),
+            "quant_agent_state_csv": _records_from_csv(self.output_dir / "quant_agent_state.csv", limit=100),
             "industry_model_diagnostics": _read_json(self.output_dir / "industry_model_diagnostics.json"),
             "industry_model_diagnostics_csv": _records_from_csv(
                 self.output_dir / "industry_model_diagnostics.csv",
