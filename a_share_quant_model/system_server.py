@@ -55,10 +55,22 @@ def _read_csv_frame(path: Path) -> pd.DataFrame:
     return frame
 
 
-def _records_from_csv(path: Path, *, columns: list[str] | None = None, limit: int | None = None) -> list[dict[str, object]]:
+def _records_from_csv(
+    path: Path,
+    *,
+    columns: list[str] | None = None,
+    limit: int | None = None,
+    sort_by_date: str | None = None,
+) -> list[dict[str, object]]:
     frame = _read_csv_frame(path)
     if frame.empty:
         return []
+    if sort_by_date is not None and sort_by_date in frame.columns:
+        frame = (
+            frame.assign(_status_payload_sort_date=pd.to_datetime(frame[sort_by_date], errors="coerce"))
+            .sort_values("_status_payload_sort_date", ascending=False, na_position="last", kind="mergesort")
+            .drop(columns=["_status_payload_sort_date"])
+        )
     if columns is not None:
         keep = [column for column in columns if column in frame.columns]
         frame = frame[keep]
@@ -1090,6 +1102,7 @@ class RefreshRuntime:
                 self.output_dir / "watchlist_live_gate_ledger.csv",
                 columns=WATCHLIST_LIVE_GATE_LEDGER_COLUMNS,
                 limit=16,
+                sort_by_date="decision_date",
             ),
             "watchlist_execution_intraday_review": _records_from_csv(
                 self.output_dir / "watchlist_execution_intraday_review.csv",
@@ -1115,6 +1128,7 @@ class RefreshRuntime:
                 self.output_dir / "overnight_us_signal_ledger.csv",
                 columns=OVERNIGHT_US_SIGNAL_LEDGER_COLUMNS,
                 limit=16,
+                sort_by_date="signal_date",
             ),
             "watchlist_execution_scorecard": _records_from_csv(
                 self.output_dir / "watchlist_execution_scorecard.csv",
@@ -1125,6 +1139,7 @@ class RefreshRuntime:
                 self.output_dir / "watchlist_execution_ledger.csv",
                 columns=WATCHLIST_EXECUTION_LEDGER_COLUMNS,
                 limit=16,
+                sort_by_date="decision_date",
             ),
             "watchlist_focus": _records_from_csv(
                 self.output_dir / "watchlist_stock_focus.csv",
@@ -1384,7 +1399,7 @@ class RefreshRuntime:
                 limit=12,
             ),
             "market_regime_validation": _records_from_csv(self.output_dir / "market_regime_validation.csv", limit=30),
-            "market_regime_daily": _records_from_csv(self.output_dir / "market_regime_daily.csv", limit=30),
+            "market_regime_daily": _records_from_csv(self.output_dir / "market_regime_daily.csv", limit=30, sort_by_date="date"),
             "market_regime_trade_gate": _records_from_csv(self.output_dir / "market_regime_trade_gate.csv", limit=10),
             "market_regime_threshold_delta_lookup": _records_from_csv(self.output_dir / "market_regime_threshold_delta_lookup.csv", limit=30),
             "market_regime_threshold_stability": _records_from_csv(

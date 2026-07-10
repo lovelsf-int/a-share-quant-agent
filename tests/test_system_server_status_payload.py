@@ -291,6 +291,53 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
 
             self.assertEqual(metrics["watchlist_execution_learning_warning_actions"], "zero_cap_observe")
 
+    def test_status_payload_prioritizes_latest_execution_ledger_rows(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            old_rows = [
+                {
+                    "decision_date": "2026-07-08",
+                    "symbol": f"old-{idx}",
+                    "stock_name": f"old-{idx}",
+                    "reference_price": 10 + idx,
+                    "defense_level": 9 + idx,
+                    "opening_action": "observe",
+                    "allow_new_position": False,
+                    "suggested_new_position_pct": 0.0,
+                    "outcome_status": "settled_1d",
+                    "return_1d": -0.01,
+                    "return_3d": "",
+                    "risk_triggered_after_decision": True,
+                    "execution_result_label": "old_row",
+                }
+                for idx in range(20)
+            ]
+            latest_row = {
+                "decision_date": "2026-07-10",
+                "symbol": "000988",
+                "stock_name": "HGT",
+                "reference_price": 153.59,
+                "defense_level": 148.0,
+                "opening_action": "risk_first",
+                "allow_new_position": False,
+                "suggested_new_position_pct": 0.0,
+                "outcome_status": "pending",
+                "return_1d": "",
+                "return_3d": "",
+                "risk_triggered_after_decision": False,
+                "execution_result_label": "latest_row",
+            }
+            pd.DataFrame(old_rows + [latest_row]).to_csv(
+                output / "watchlist_execution_ledger.csv",
+                index=False,
+                encoding="utf-8-sig",
+            )
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+
+            self.assertEqual(payload["watchlist_execution_ledger"][0]["decision_date"], "2026-07-10")
+            self.assertEqual(payload["watchlist_execution_ledger"][0]["execution_result_label"], "latest_row")
+
     def test_status_payload_exposes_watchlist_intraday_execution_review(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
