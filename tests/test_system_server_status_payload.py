@@ -720,6 +720,7 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertEqual(priority["data_mode"], "live_action")
             self.assertEqual(priority["current_price"], 147.5)
             rank_row = payload["watchlist_profit_rank"][0]
+            self.assertEqual(rank_row["symbol"], "000988")
             self.assertEqual(rank_row["confidence_penalty"], 0.12)
             self.assertEqual(rank_row["bin_samples"], 42)
             self.assertEqual(rank_row["empirical_ci_width"], 0.32)

@@ -633,6 +633,7 @@ WATCHLIST_LIVE_CONFIRMATION_GATE_COLUMNS = [
 WATCHLIST_PROFIT_RANK_COLUMNS = [
     "date",
     "rank",
+    "symbol",
     "stock_name",
     "risk_adjusted_score",
     "rank_label",
@@ -2692,6 +2693,7 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         [
           {{ key: "date", label: "Date" }},
           {{ key: "rank", label: "鎺掑悕" }},
+          {{ key: "symbol", label: "Code" }},
           {{ key: "stock_name", label: "鑲＄エ" }},
            {{ key: "risk_adjusted_score", label: "椋庨櫓璋冩暣鍒? }},
           {{ key: "rank_label", label: "鎺掑簭鏍囩" }},
