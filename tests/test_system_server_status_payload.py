@@ -600,6 +600,36 @@ class SystemServerStatusPayloadTests(unittest.TestCase):
             self.assertIn('id="watchlist-live-gate-scorecard-table"', html)
             self.assertIn('id="watchlist-live-gate-ledger-table"', html)
 
+    def test_homepage_uses_execution_scorecard_columns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            pd.DataFrame(
+                [
+                    {
+                        "module_key": "watchlist_execution",
+                        "action_code": "risk_first",
+                        "records": 4,
+                        "settled_records": 3,
+                        "pending_records": 1,
+                        "avoided_loss_count": 2,
+                        "missed_rebound_count": 0,
+                        "risk_control_help_rate": 0.6667,
+                        "missed_rebound_rate": 0.0,
+                        "avg_return_1d": -0.01,
+                        "avg_return_3d": 0.02,
+                        "avg_return_5d": 0.03,
+                    }
+                ]
+            ).to_csv(output / "watchlist_execution_scorecard.csv", index=False, encoding="utf-8-sig")
+
+            payload = RefreshRuntime(output_dir=output).status_payload()
+            html = _render_app_html(payload, host="127.0.0.1", port=8787)
+
+            self.assertEqual(payload["watchlist_execution_scorecard"][0]["action_code"], "risk_first")
+            self.assertIn('id="watchlist-execution-scorecard-table"', html)
+            self.assertIn('key: "action_code"', html)
+            self.assertIn('key: "avg_return_1d"', html)
+
 
 if __name__ == "__main__":
     unittest.main()

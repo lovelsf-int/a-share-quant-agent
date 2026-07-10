@@ -3966,11 +3966,17 @@ def _render_app_html(status: dict[str, object], *, host: str, port: int) -> str:
         { key: "live_gate_result_label", label: "结果" },
       ]);
       document.getElementById("watchlist-execution-scorecard-table").innerHTML = renderTable(payload.watchlist_execution_scorecard || [], [
-        { key: "module_name", label: "模块" },
+        { key: "action_code", label: "动作类型" },
+        { key: "records", label: "记录" },
         { key: "settled_records", label: "已回填" },
         { key: "pending_records", label: "待回填" },
-        { key: "accuracy", label: "准确率", format: (value) => formatPct(value, 2) },
-        { key: "recommended_action", label: "建议" },
+        { key: "avoided_loss_count", label: "避险有效" },
+        { key: "missed_rebound_count", label: "错过反弹" },
+        { key: "risk_control_help_rate", label: "避险率", format: (value) => formatPct(value, 2) },
+        { key: "missed_rebound_rate", label: "错过率", format: (value) => formatPct(value, 2) },
+        { key: "avg_return_1d", label: "1D", format: (value) => formatPct(value, 2) },
+        { key: "avg_return_3d", label: "3D", format: (value) => formatPct(value, 2) },
+        { key: "avg_return_5d", label: "5D", format: (value) => formatPct(value, 2) },
       ]);
       document.getElementById("agent-self-review-table").innerHTML = renderTable(payload.agent_daily_self_review || [], [
         { key: "review_type", label: "类型" },
