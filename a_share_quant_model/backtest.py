@@ -117,7 +117,8 @@ def strategy_metrics(
     net_return = position * future_returns - cost
 
     equity = np.cumprod(1.0 + net_return)
-    running_max = np.maximum.accumulate(equity)
+    # Initial capital is a high-water mark even if the first trade loses.
+    running_max = np.maximum.accumulate(np.r_[1.0, equity])[1:]
     drawdown = equity / running_max - 1.0
 
     mean_return = float(np.mean(net_return))
@@ -189,7 +190,8 @@ def strategy_metrics_from_frame(
         raise ValueError("No returns available for strategy metrics")
 
     equity = np.cumprod(1.0 + daily_return)
-    running_max = np.maximum.accumulate(equity)
+    # Initial capital is a high-water mark even if the first trade loses.
+    running_max = np.maximum.accumulate(np.r_[1.0, equity])[1:]
     drawdown = equity / running_max - 1.0
 
     mean_return = float(np.mean(daily_return))
