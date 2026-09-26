@@ -178,6 +178,8 @@ def build_feature_frame(
 
         if include_target:
             future_close = close.shift(-horizon)
+            # Preserve the actual per-symbol label boundary before dropping rows.
+            g["target_end_date"] = pd.to_datetime(g[date_col]).shift(-horizon)
             g["future_return"] = _safe_div(future_close, close) - 1.0
             g["target"] = (g["future_return"] > 0.0).astype(int)
 
@@ -188,8 +190,8 @@ def build_feature_frame(
 
         g = _add_date_features(g, date_col)
         required_columns = feature_columns(g)
-        if include_target:
-            required_columns = required_columns + ["future_return", "target"]
+        # Breadth must use the current observable cohort, regardless of whether
+        # each symbol has enough future observations to form its label.
         g = g.dropna(axis=0, subset=required_columns).reset_index(drop=True)
         groups.append(g)
 
@@ -211,6 +213,7 @@ def feature_columns(frame: pd.DataFrame) -> list[str]:
     excluded = {
         "target",
         "future_return",
+        "target_end_date",
         "date",
         "symbol",
         "open",

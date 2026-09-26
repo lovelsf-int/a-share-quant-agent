@@ -139,6 +139,9 @@ def _calibrate_threshold(
     validation_dates = dates[split:]
     fit = train.loc[train[date_col].isin(fit_dates)].copy()
     validation = train.loc[train[date_col].isin(validation_dates)].copy()
+    if not validation.empty:
+        # A label must be fully observed before the calibration period begins.
+        fit = fit.loc[fit["target_end_date"] < validation[date_col].min()].copy()
     if fit.empty or validation.empty or fit["target"].nunique() < 2:
         return 0.5, pd.DataFrame()
 
@@ -224,8 +227,11 @@ def walk_forward_validate(
     selected_thresholds = []
 
     for fold_index, (train_dates, test_dates) in enumerate(folds, start=1):
-        safe_train_dates = train_dates[:-horizon] if horizon > 0 else train_dates
-        train = features.loc[features[date_col].isin(safe_train_dates)].copy()
+        # Per-symbol label dates also handle suspensions and missing sessions.
+        train = features.loc[
+            features[date_col].isin(train_dates)
+            & (features["target_end_date"] < pd.Timestamp(test_dates[0]))
+        ].copy()
         test = features.loc[features[date_col].isin(test_dates)].copy()
         if train.empty or test.empty or train["target"].nunique() < 2:
             continue
