@@ -77,7 +77,7 @@ def train_test_split_by_date(
     test_ratio: float = 0.2,
     embargo: int = 0,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Split a frame into a prefix train set and suffix test set by date."""
+    """Split by date, excluding embargo dates between train and test."""
 
     if not 0.0 < test_ratio < 1.0:
         raise ValueError("test_ratio must be between 0 and 1")
@@ -94,9 +94,10 @@ def train_test_split_by_date(
         raise ValueError("Not enough dates to apply the requested embargo")
 
     cutoff_date = dates[train_end_index]
+    test_start_date = dates[cutoff_index]
 
     train = frame.loc[frame[date_col] <= cutoff_date].copy()
-    test = frame.loc[frame[date_col] > cutoff_date].copy()
+    test = frame.loc[frame[date_col] >= test_start_date].copy()
     if train.empty or test.empty:
         raise ValueError("Date split produced an empty train or test set")
     return train, test

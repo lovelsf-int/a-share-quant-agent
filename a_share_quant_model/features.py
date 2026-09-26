@@ -190,8 +190,8 @@ def build_feature_frame(
 
         g = _add_date_features(g, date_col)
         required_columns = feature_columns(g)
-        if include_target:
-            required_columns = required_columns + ["future_return", "target"]
+        # Breadth must use the current observable cohort, regardless of whether
+        # each symbol has enough future observations to form its label.
         g = g.dropna(axis=0, subset=required_columns).reset_index(drop=True)
         groups.append(g)
 

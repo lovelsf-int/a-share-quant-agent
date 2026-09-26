@@ -94,6 +94,12 @@ class TrendPipeline:
             test_ratio=self.test_ratio,
             embargo=self.horizon,
         )
+        # Missing sessions can make a symbol's label extend beyond the date gap.
+        train_df = train_df.loc[
+            train_df["target_end_date"] < test_df[self.date_col].min()
+        ].copy()
+        if train_df.empty:
+            raise ValueError("No training labels end before the test period")
 
         X_train = train_df[self.feature_names].to_numpy(dtype=float)
         y_train = train_df["target"].to_numpy(dtype=int)
